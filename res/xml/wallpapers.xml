@@ -12,19 +12,29 @@
         featured="blue_silk">
 
         <static-wallpaper
-            id="blue_silk"
-            src="@drawable/blue_silk"
-            title="@string/wallpaper_blue_silk" />
+            id="xos16_dark_glass"
+            src="@drawable/xos16_dark_glass"
+            title="@string/wallpaper_xos16_dark_glass" />
 
         <static-wallpaper
-            id="purple_edges"
-            src="@drawable/purple_edges"
-            title="@string/wallpaper_purple_edges" />
+            id="xos16_fluidglass_orange"
+            src="@drawable/xos16_fluidglass_orange"
+            title="@string/wallpaper_xos16_fluidglass_orange" />
 
         <static-wallpaper
-            id="xos14"
-            src="@drawable/xos14"
-            title="@string/wallpaper_xos14" />
+            id="xos16_fluid_colors"
+            src="@drawable/xos16_fluid_colors"
+            title="@string/wallpaper_xos16_fluid_colors" />
+
+        <static-wallpaper
+            id="fluidglass_spiral"
+            src="@drawable/fluidglass_spiral"
+            title="@string/wallpaper_fluidglass_spiral" />
+
+        <static-wallpaper
+            id="blue_fluidglass"
+            src="@drawable/blue_fluidglass"
+            title="@string/wallpaper_blue_fluidglass" />
 
         <static-wallpaper
             id="sky_full_of_stars"

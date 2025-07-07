@@ -8,8 +8,10 @@
 
     <string name="rom_wallpapers">halogenOS Wallpapers</string>
 
-    <string name="wallpaper_blue_silk">Blue Silk</string>
-    <string name="wallpaper_purple_edges">Purple Edges</string>
-    <string name="wallpaper_xos14">halogenOS 14</string>
+    <string name="wallpaper_xos16_dark_glass">halogenOS Dark Glass</string>
+    <string name="wallpaper_xos16_fluidglass_orange">halogenOS Fluid Glass Orange</string>
+    <string name="wallpaper_xos16_fluid_colors">halogenOS Fluid Colors</string>
+    <string name="wallpaper_fluidglass_spiral">Fluid Glass Spiral</string>
+    <string name="wallpaper_blue_fluidglass">Blue Fluid Glass</string>
     <string name="wallpaper_sky_full_of_stars">Sky full of stars</string>
 </resources>
