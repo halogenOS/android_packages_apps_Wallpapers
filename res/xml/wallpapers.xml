@@ -12,6 +12,11 @@
         featured="blue_silk">
 
         <static-wallpaper
+            id="xos16_frosted_fluidglass"
+            src="@drawable/xos16_frosted_fluidglass"
+            title="@string/wallpaper_xos16_frosted_fluidglass" />
+
+        <static-wallpaper
             id="xos16_dark_glass"
             src="@drawable/xos16_dark_glass"
             title="@string/wallpaper_xos16_dark_glass" />
