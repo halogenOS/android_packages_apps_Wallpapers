@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: The halogenOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Strata: six glass waves stacked from the bottom up. Each wave bends the view of the waves
+// behind it, so their crests break where they pass behind the crest in front.
+
+// uP[j]: base height, amplitude, frequency and phase of the long swell of wave j (0 at the front)
+// uP[6 + j]: amplitude, frequency and phase of its short ripple, speed of its drift
+// uP[12 + j]: tilt, a variation of its streak and opacity
+// uP[18]: x of the glow behind the waves, its strength
+half4 main(vec2 xy) {
+  vec2 p = frag(xy);
+  float t = uT;
+  bool dark = isDark();
+  vec2 q = p;
+  vec3 acc = vec3(0.0);
+  float T = 1.0;      // light still coming through from further back
+  for (int j = 0; j < 6; j++) {        // j = 0 is the front wave
+    vec4 A = uP[j], B = uP[6 + j];
+    float tilt = uP[12 + j].x;
+    float fj = float(j) / 5.0;
+    float u1 = A.z * q.x + A.w + t * B.w;
+    float u2 = B.y * q.x + B.z - t * B.w * 0.6;
+    float e = A.x + tilt * q.x + A.y * sin(u1) + B.x * sin(u2);
+    float de = tilt + A.y * A.z * cos(u1) + B.x * B.y * cos(u2);
+    float d = (q.y - e) * inversesqrt(1.0 + de * de);   // below zero means inside the wave
+    float blur = px() + fj * fj * 0.014;
+    float cov = 1.0 - smoothstep(-blur, blur, d);
+    float inside = max(-d, 0.0);
+    vec3 cTop, cDeep;
+    if (dark) {
+      cTop = mix(accent(), mix(uTone[A1 + S800], uTone[A1 + S700], 0.92), fj);
+      cDeep = mix(mix(uTone[A1 + S800], uTone[A1 + S700], 0.47),
+                  mix(uTone[A2 + S1000], uTone[A2 + S900], 0.46), fj);
+    } else {
+      cTop = mix(mix(uTone[A1 + S300], uTone[A1 + S200], 0.55),
+                 mix(uTone[N1 + S100], uTone[N1 + S50], 0.71), fj);
+      cDeep = mix(mix(uTone[A1 + S600], uTone[A1 + S500], 0.25),
+                  mix(uTone[A2 + S300], uTone[A2 + S200], 0.87), fj);
+    }
+    vec3 body = mix(cTop, cDeep, 0.55 * smoothstep(0.0, 0.42, inside));
+    body *= 0.9 + 0.2 * smoothstep(0.5, -0.5, q.x);     // light comes from the left
+    // streaks running along the crest, like the lines in drawn glass
+    vec3 streak = mix(uTone[A2 + S200], uTone[A2 + S100], 0.85);
+    body += streak * exp(-sq((inside - 0.045) / 0.010)) * (dark ? 0.10 : 0.12);
+    body += streak * exp(-sq((inside - 0.075 - 0.03 * uP[12 + j].y) / 0.006)) * (dark ? 0.07 : 0.09);
+    float rw = max(0.0025, blur * 0.9);
+    float lit = 0.6 + 0.4 * clamp(0.5 - de * 0.8, 0.0, 1.0);
+    body = mix(body, mix(uTone[N1 + S50], uTone[N1 + S10], 0.61), exp(-sq((inside - 0.003) / rw)) * 0.85 * lit);
+    float glint = pow(clamp(0.55 - de * 0.9, 0.0, 1.0), 4.0);
+    body += vec3(1.0) * exp(-sq((inside - 0.004) / (rw * 1.3))) * glint * 0.5;
+    body += mix(uTone[A1 + S200], uTone[A1 + S100], 0.37) * 0.16 * exp(-inside / 0.03);
+    float a = cov * mix(0.70, 0.55, fj) * (0.9 + 0.1 * uP[12 + j].y);
+    acc += T * a * body;
+    T *= 1.0 - a;
+    // Waves further back are seen bent near this crest.
+    q += cov * vec2(de * 0.03, 0.10 * exp(-inside / 0.035) + 0.012);
+  }
+  float g = smoothstep(1.0, -0.3, q.y);
+  vec2 gc = vec2(uP[18].x, uP[5].x + 0.08);
+  float glow = exp(-length((q - gc) * vec2(1.0, 1.8)) / 0.35) * uP[18].y;
+  vec3 bg;
+  if (dark) {
+    bg = mix(mix(uTone[N1 + S1000], uTone[N1 + S900], 0.13), mix(uTone[A2 + S1000], uTone[A2 + S900], 0.48), g);
+    bg += mix(uTone[A1 + S600], uTone[A1 + S500], 0.79) * 0.38 * glow;
+  } else {
+    bg = mix(mix(uTone[N1 + S50], uTone[N1 + S10], 0.71), mix(uTone[N1 + S100], uTone[N1 + S50], 0.37), g);
+    bg = mix(bg, mix(uTone[A2 + S200], uTone[A2 + S100], 0.35), 0.35 * glow);
+  }
+  acc += T * bg;
+  return half4(finish(acc, xy), 1.0);
+}

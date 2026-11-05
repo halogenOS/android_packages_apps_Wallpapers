@@ -19,6 +19,7 @@
             </intent-filter>
         </receiver>
 
+        <!-- The label is the name of the wallpaper in the wallpaper picker. -->
         <service
             android:name=".ribbon.RibbonWallpaper"
             android:label="@string/wallpaper_ribbon"
@@ -30,9 +31,10 @@
             </intent-filter>
             <meta-data
                 android:name="android.service.wallpaper"
-                android:resource="@xml/ribbon" />
+                android:resource="@xml/live_wallpaper" />
         </service>
 
+        <!-- The label is the name of the wallpaper in the wallpaper picker. -->
         <service
             android:name=".prism.PrismWallpaper"
             android:label="@string/wallpaper_prism"
@@ -44,7 +46,22 @@
             </intent-filter>
             <meta-data
                 android:name="android.service.wallpaper"
-                android:resource="@xml/prism" />
+                android:resource="@xml/live_wallpaper" />
+        </service>
+
+        <!-- The label is the name of the wallpaper in the wallpaper picker. -->
+        <service
+            android:name=".strata.StrataWallpaper"
+            android:label="@string/wallpaper_strata"
+            android:permission="android.permission.BIND_WALLPAPER"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_wallpaper" />
         </service>
     </application>
 </manifest>
