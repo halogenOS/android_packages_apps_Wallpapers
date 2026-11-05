@@ -1,0 +1,13 @@
+// SPDX-FileCopyrightText: The halogenOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Shared by the wallpaper shaders that draw in the theme colors, which follow this text in the
+// same program. ShaderRenderer puts the declaration of uTone in front of it, with its size, and the
+// tone indices A1, A2, N1 and S0 to S1000.
+
+// Every color is a tone of the system theme: uTone[palette + shade], for example uTone[A1 + S400]
+// for system_accent1_400. Each color of a picture uses the palette closest to it in chroma
+// (accent1, accent2 or neutral1), at the lightness the picture needs, mixed between the two
+// shades around it.
+vec3 accent() { return mix(uTone[A1 + S400], uTone[A1 + S300], 0.83); }
+vec3 glow() { return mix(uTone[A1 + S400], uTone[A1 + S300], 0.94); }

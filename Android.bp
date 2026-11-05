@@ -10,6 +10,7 @@ package {
 
 android_app {
     name: "Wallpapers",
+    srcs: ["src/**/*.kt"],
     resource_dirs: ["res",],
     aaptflags: ["--auto-add-overlay",],
     sdk_version: "system_current",

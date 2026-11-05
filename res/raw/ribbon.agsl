@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: The halogenOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Ribbon: one glass band comes towards the viewer at the bottom, turns over once and recedes out
+// of focus at the top. A thinner band sits blurred behind it, a fine line of light winds around
+// the main band and dust drifts near it, as with the ribbon of the boot animation.
+
+const float TAU = 6.2831853;
+const float HALF_PI = 1.5707963;
+
+vec3 accentPale() { return uTone[A2 + S100]; }
+vec3 highlight() { return mix(uTone[N1 + S100], uTone[N1 + S50], 0.86); }
+
+// Depth along the screen: 0 near the viewer at the bottom, 1 far away at the top.
+float depthAt(float y) { return smoothstep(-1.0, 1.05, y); }
+// Factor on the width of a band at height y: wider near the viewer, narrower far off.
+float perspective(float y) { return mix(1.25, 0.62, depthAt(y)); }
+// How far out of focus the scene is at height y: only the far end blurs.
+float focusAt(float y) { return uP[10].y * smoothstep(0.45, 1.0, depthAt(y)); }
+
+// Centre line of a band at height y, and its slope.
+float centre(float y, vec4 A, vec4 B, float t, out float slope) {
+  float u1 = A.w * y + B.x + t * 0.09;
+  float u2 = B.z * y + B.w - t * 0.06;
+  slope = A.y + A.z * A.w * cos(u1) + B.y * B.z * cos(u2);
+  return A.x + A.y * y + A.z * sin(u1) + B.y * sin(u2);
+}
+
+// The main band turns over once, set by uP[7]: height of the turn, the narrowest width, unused,
+// and the slope at which the band crosses the turn.
+//
+// Half the length of the turn. The turn is long enough that each edge leans at most EDGE against
+// the middle of the band, so the edges cross at a narrow angle along the diagonal and never form
+// an X. The widest the band gets at the turn is its set width with the largest variation.
+const float EDGE = 0.30;
+float turnHalf() {
+  float widest = uP[2].x * (1.0 + uP[2].w) * perspective(uP[7].x);
+  return widest * (1.0 - uP[7].y) * HALF_PI * inversesqrt(1.0 + sq(uP[7].w)) / EDGE;
+}
+// -1 below the turn and 1 above it, where the band shows its full width, and 0 where it is
+// edge-on. The sign gives the face of the band that shows.
+float turnPhase(float y, float t) { return (y - uP[7].x - 0.02 * sin(t * 0.05)) / turnHalf(); }
+float turnAt(float y, float t) { return sin(HALF_PI * clamp(turnPhase(y, t), -1.0, 1.0)); }
+
+// Centre line of the main band and its slope.
+float mainCentre(float y, float t, out float slope) { return centre(y, uP[0], uP[1], t, slope); }
+float turnWidth(float tw) { return mix(uP[7].y, 1.0, sqrt(tw * tw + 0.0004)); }
+
+void across(vec2 p, float c, float dc, vec4 Wd, float narrow, float t, out float s, out float w,
+            out vec2 perp) {
+  float k = inversesqrt(1.0 + dc * dc);
+  w = Wd.x * narrow * (1.0 + Wd.w * sin(Wd.y * p.y + Wd.z + t * 0.05)) * perspective(p.y);
+  s = (p.x - c) * k / w;          // signed distance across the band, -1 and 1 are its edges
+  perp = vec2(1.0, -dc) * k;      // direction across the band
+}
+
+void curve(vec2 p, vec4 A, vec4 B, vec4 Wd, float narrow, float t, out float s, out float w,
+           out vec2 perp) {
+  float dc;
+  float c = centre(p.y, A, B, t, dc);
+  across(p, c, dc, Wd, narrow, t, s, w, perp);
+}
+
+void mainCurve(vec2 p, float t, out float s, out float w, out vec2 perp) {
+  float dc;
+  float c = mainCentre(p.y, t, dc);
+  across(p, c, dc, uP[2], turnWidth(turnAt(p.y, t)), t, s, w, perp);
+}
+
+// Equilateral triangle with sides 2 r long, after Inigo Quilez.
+float sdTriangle(vec2 p, float r) {
+  const float k = 1.7320508;
+  p.x = abs(p.x) - r;
+  p.y = p.y + r / k;
+  if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+  p.x -= clamp(p.x, -2.0 * r, 0.0);
+  return -length(p) * sign(p.y);
+}
+
+// A fine line of light winds around the main band, as the boot animation shows beside the ribbon.
+// uP[8]: how far it swings away from the band, how often, and two phases.
+vec3 hairline(vec2 p, vec3 col, float t) {
+  float dc;
+  float c = mainCentre(p.y, t, dc);
+  float u = uP[8].y * p.y + uP[8].z + t * 0.04;
+  float slope = dc + uP[8].x * uP[8].y * cos(u);
+  float d = abs(p.x - c - uP[8].x * sin(u)) * inversesqrt(1.0 + slope * slope);
+  float blur = focusAt(p.y);
+  float lw = max(0.0035, px() * 0.8) + blur;
+  float core = exp(-sq(d / lw)) * 0.0035 / lw;
+  float flow = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(p.y * 3.0 - t * 0.2 + uP[8].w), 6.0);
+  if (isDark()) {
+    return col + (mix(accent(), highlight(), 0.3) * core * 0.5 + glow() * exp(-d / (0.012 + blur)) * 0.04) * flow;
+  }
+  return mix(col, mix(uTone[A1 + S600], uTone[A1 + S500], 0.86), core * 0.5 * flow);
+}
+
+// Dust: small soft triangles that drift slowly down, most of them near the band, as in the
+// boot animation. uP[9]: offset of the grid, and the share of cells far from the band that
+// have a speck.
+vec3 dust(vec2 p, vec3 col, float t) {
+  const float CELL = 0.075;
+  vec2 shift = uP[9].xy + vec2(0.0, t * 0.006);
+  vec2 id = floor((p + shift) / CELL);
+  vec2 mid = (id + 0.5) * CELL - shift;
+  float dc;
+  float near = exp(-abs(mid.x - mainCentre(mid.y, t, dc)) / 0.22);
+  if (hash12(id + 7.31) > uP[9].z + 0.38 * near) return col;
+  vec4 r = vec4(hash12(id + 1.73), hash12(id + 3.17), hash12(id + 5.93), hash12(id + 9.41));
+  float a = r.z * TAU + t * (r.x - 0.5) * 0.2;
+  vec2 d = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p + shift - (id + 0.3 + 0.4 * r.xy) * CELL);
+  float size = 0.0018 + 0.0026 * r.y;
+  float focus = focusAt(p.y);
+  float dt = sdTriangle(d, size) - size * 0.5;
+  float aa = px() + min(focus, 0.006);
+  float cov = 1.0 - smoothstep(-aa, aa, dt);
+  float alpha = (0.20 + 0.65 * pow(r.w, 4.0)) * (0.75 + 0.25 * sin(t * (0.3 + 0.5 * r.y) + r.z * TAU));
+  alpha *= 1.0 - 0.6 * smoothstep(0.0, 0.03, focus);
+  // The glow around a speck fades out before the edge of its cell.
+  vec2 f = fract((p + shift) / CELL);
+  float border = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * CELL;
+  float halo = exp(-max(dt, 0.0) / 0.006) * (1.0 - cov) * smoothstep(0.0, 0.012, border);
+  float kind = hash12(id + 11.7);
+  if (isDark()) {
+    vec3 tint = kind > 0.8 ? accentPale()
+                           : mix(mix(uTone[A1 + S600], uTone[A1 + S500], 0.18), accent(), kind / 0.8);
+    return mix(col, tint, cov * alpha) + tint * 0.35 * halo * alpha;
+  }
+  vec3 tint = kind > 0.8 ? mix(uTone[A1 + S400], uTone[A1 + S300], 0.68)
+                         : mix(mix(uTone[A1 + S700], uTone[A1 + S600], 0.51),
+                               mix(uTone[A1 + S500], uTone[A1 + S400], 0.52), kind / 0.8);
+  return mix(mix(col, tint, 0.18 * halo * alpha), tint, cov * alpha * 0.8);
+}
+
+vec3 backdrop(vec2 p, float sM, float wM, float t) {
+  float g = smoothstep(1.15, -1.15, p.y);
+  float away = max(abs(sM) - 1.0, 0.0) * wM;
+  float halo = exp(-away / 0.16);
+  float rim = exp(-away / 0.012);     // light just outside the edges of the band
+  vec3 c;
+  if (isDark()) {
+    c = mix(mix(uTone[N1 + S1000], uTone[N1 + S900], 0.10),
+            mix(uTone[N1 + S1000], uTone[N1 + S900], 0.33), g);
+    c += mix(uTone[A1 + S600], uTone[A1 + S500], 0.46) * 0.15 * halo + glow() * 0.06 * rim;
+    c *= 1.0 - 0.35 * sq(p.x * 1.6) - 0.10 * sq(p.y);
+  } else {
+    c = mix(mix(uTone[N1 + S50], uTone[N1 + S10], 0.63), uTone[N1 + S100], g);
+    c = mix(c, mix(uTone[A2 + S200], uTone[A2 + S100], 0.78), 0.45 * halo);
+    c = mix(c, uTone[A2 + S200], 0.20 * rim);
+  }
+  return dust(p, hairline(p, c, t), t);
+}
+
+vec3 glass(vec2 p, float s, float w, vec2 perp, float blur, float t, vec4 S, vec3 seen,
+           float strength, float turn) {
+  float sc = clamp(s, -0.999, 0.999);
+  float as = abs(sc);
+  float th = asin(sc);
+  float h = sqrt(1.0 - sc * sc);
+  vec3 n = normalize(vec3(perp * sc, h * 0.9 + 0.1));
+  vec3 nb = normalize(vec3(-perp * sc, h * 0.9 + 0.1));   // inner face on the far side
+  vec3 L = normalize(vec3(-0.55, 0.65, 0.75));
+  vec3 Hv = normalize(L + vec3(0.0, 0.0, 1.0));
+  float nh = max(dot(n, Hv), 0.0);
+  float nhb = max(dot(nb, Hv), 0.0);
+  float ndl = max(dot(n, L), 0.0);
+  float fres = pow(1.0 - n.z, 3.0);
+  bool dark = isDark();
+  vec3 deep = dark ? mix(uTone[A1 + S900], uTone[A1 + S800], 0.29)
+                   : mix(uTone[A1 + S800], uTone[A1 + S700], 0.81);
+  vec3 mid  = dark ? mix(uTone[A1 + S700], uTone[A1 + S600], 0.81)
+                   : mix(uTone[A1 + S500], uTone[A1 + S400], 0.55);
+  vec3 pale = dark ? mix(uTone[A1 + S300], uTone[A1 + S200], 0.70)
+                   : mix(uTone[N1 + S50], uTone[N1 + S10], 0.32);
+  vec3 col = mix(pale, mid, smoothstep(0.0, 0.75, as));
+  col = mix(col, deep, smoothstep(0.55, 0.98, as) * 0.85);
+  col *= 0.72 + 0.42 * ndl;
+  col = mix(col, seen, 0.40 * h * h);     // the middle is the clearest glass
+  // Folds and threads inside the glass follow the flow. They sit at angles
+  // around the band, so they crowd together towards the edges like in a rod.
+  float pxTh = (px() + blur) / (w * max(h, 0.04));
+  for (int k = 0; k < 5; k++) {
+    float fk = float(k);
+    float r1 = hash12(vec2(fk, S.x)), r2 = hash12(vec2(fk + 31.0, S.y));
+    float r3 = hash12(vec2(fk + 67.0, S.z)), r4 = hash12(vec2(fk + 97.0, S.w));
+    float thk = (r1 * 2.0 - 1.0) * 1.2 + 0.18 * sin(p.y * (0.9 + 1.6 * r2) + r4 * TAU + t * (0.06 + 0.08 * r3));
+    float g = exp(-sq((th - thk) / max(0.10 + 0.16 * r2, pxTh)));
+    col = mix(col, r3 > 0.5 ? pale : deep, g * (0.12 + 0.22 * r4));
+  }
+  for (int k = 0; k < 10; k++) {
+    float fk = float(k) + 10.0;
+    float r1 = hash12(vec2(fk, S.x)), r2 = hash12(vec2(fk + 31.0, S.y));
+    float r3 = hash12(vec2(fk + 67.0, S.z)), r4 = hash12(vec2(fk + 97.0, S.w));
+    float thk = (r1 * 2.0 - 1.0) * 1.5 + 0.12 * sin(p.y * (1.2 + 2.5 * r2) + r4 * TAU + t * (0.08 + 0.12 * r3));
+    float wk = mix(0.004, 0.028, r2 * r2);
+    float we = max(wk, pxTh);
+    float g = exp(-sq((th - thk) / we)) * (wk / we);
+    if (r3 > 0.4) {
+      vec3 threadColor = dark ? mix(uTone[N1 + S50], uTone[N1 + S10], 0.10) : vec3(1.0);
+      col = mix(col, threadColor, g * (0.35 + 0.6 * r4) * strength);
+    } else {
+      col = mix(col, deep * 0.7, g * (0.35 + 0.5 * r4));
+    }
+  }
+  // Three fine lines run along the band, brighter in stretches, as in the boot ribbon.
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float ws = max(0.05, (px() + blur) / w);
+    float g = exp(-sq((s + 0.5 - 0.5 * fk) / ws)) * 0.05 / ws;
+    float flow = pow(0.5 + 0.5 * sin(p.y * 4.5 - t * 0.25 + fk * 2.1 + S.x), 8.0);
+    if (dark) col += mix(accent(), accentPale(), 0.6) * g * (0.08 + flow) * 0.35 * strength;
+    else col = mix(col, vec3(1.0), g * (0.10 + flow) * 0.45 * strength);
+  }
+  float edge = (1.0 - abs(s)) * w;
+  float rw = max(0.0022, px() * 0.9 + blur);
+  float lit = max(dot(perp * sign(s), normalize(vec2(-0.55, 0.65))), 0.0);
+  float bright = strength * (1.0 + 0.6 * turn);     // the edges gather light where the band turns
+  col = mix(col, deep * 0.5, exp(-sq((edge - 0.014) / (rw * 2.5 + 0.003))) * 0.6);
+  // Light focused by the rod: a bright line near the edge facing away from the light.
+  col += pale * exp(-sq((edge - 0.032) / (0.010 + blur))) * (1.0 - lit) * 0.45 * strength;
+  // As in the boot ribbon, the lit edge is nearly white and the other edge shows the accent.
+  vec3 rimCol = mix(dark ? mix(accent(), highlight(), 0.35) : mix(uTone[A1 + S400], uTone[A1 + S300], 0.61),
+                    mix(uTone[N1 + S50], uTone[N1 + S10], 0.69), lit);
+  col = mix(col, rimCol, min(exp(-sq((edge - 0.0035) / rw)) * (0.55 + 0.45 * lit) * bright, 1.0));
+  col += glow() * exp(-sq((edge - 0.008) / (rw * 1.2))) * 0.22 * bright;
+  col += vec3(1.0) * pow(nh, 150.0) * 0.9 * strength;
+  col += pale * (pow(nh, 12.0) * 0.12 + pow(nhb, 60.0) * 0.30 * strength + fres * 0.15);
+  if (dark) col *= 1.0 + 0.35 * turn;
+  return col;
+}
+
+float cover(float s, float w, float blur) {
+  float aa = (px() + blur) / w;
+  return 1.0 - smoothstep(1.0 - aa, 1.0 + aa, abs(s));
+}
+
+half4 main(vec2 xy) {
+  vec2 p = frag(xy);
+  float t = uT;
+  float z = depthAt(p.y);
+  float focus = focusAt(p.y);
+  float twM = turnAt(p.y, t);
+  float sM, wM; vec2 nM;
+  mainCurve(p, t, sM, wM, nM);
+  float sB, wB; vec2 nB;
+  curve(p, uP[4], uP[5], uP[6], 1.0, t * 0.8, sB, wB, nB);
+  vec3 col = backdrop(p, sM, wM, t);
+  if (!isDark()) {
+    // Soft shadow of the main band, with focused light inside it.
+    vec2 ps = p - vec2(0.04, -0.06);
+    float sS, wS; vec2 nS;
+    mainCurve(ps, t, sS, wS, nS);
+    float sh = 1.0 - smoothstep(0.55, 1.7, abs(sS));
+    col = mix(col, col * mix(uTone[A2 + S200], uTone[A2 + S100], 0.74), sh * 0.6);
+    col += mix(uTone[A1 + S600], uTone[A1 + S500], 0.49) * 0.10 * exp(-sq((abs(sS) - 0.3) / 0.18)) * sh;
+  }
+  float bBlur = 0.022 + focus * 0.6;
+  vec4 bSeed = uP[3].yzwx + 11.0;
+  float bCov = cover(sB, wB, bBlur);
+  if (bCov > 0.0) {
+    vec3 g = mix(glass(p, sB, wB, nB, bBlur, t, bSeed, col, 0.55, 0.0), col, 0.4);
+    col = mix(col, g, bCov * 0.85);
+  }
+  float mCov = cover(sM, wM, focus);
+  if (mCov > 0.0) {
+    // What lies behind the main band, bent by the glass.
+    vec2 pr = p - nM * sM * wM * 0.45;
+    float s2, w2; vec2 n2;
+    mainCurve(pr, t, s2, w2, n2);
+    vec3 seen = backdrop(pr, s2, w2, t);
+    float sb2, wb2; vec2 nb2;
+    curve(pr, uP[4], uP[5], uP[6], 1.0, t * 0.8, sb2, wb2, nb2);
+    float c2 = cover(sb2, wb2, bBlur);
+    if (c2 > 0.0) seen = mix(seen, mix(glass(pr, sb2, wb2, nb2, bBlur, t, bSeed, seen, 0.55, 0.0), seen, 0.4), c2 * 0.85);
+    // The other face of the band shows past the turn, so its light moves to the other edge.
+    float face = twM * inversesqrt(twM * twM + 0.03);
+    vec3 g = glass(p, sM, wM, nM * face, focus, t, uP[3], seen, 1.0, 1.0 - abs(twM));
+    g = mix(g, col, 0.40 * smoothstep(0.5, 1.0, z));     // haze over the far end
+    col = mix(col, g, mCov);
+  }
+  if (isDark()) {
+    // Bright light rolls off softly, as in the boot animation.
+    vec3 over = max(col - 0.8, 0.0);
+    col = min(col, 0.8) + 0.2 * (1.0 - exp(-over / 0.2));
+  }
+  return half4(finish(col, xy), 1.0);
+}

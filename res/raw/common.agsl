@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: The halogenOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Shared by every wallpaper shader, which follows this text in the same program. ShaderRenderer
+// puts the declaration of uP in front of it, with its size.
+
+uniform vec2 uRes;
+uniform float uT;
+uniform float uLight;
+
+bool isDark() { return uLight < 0.5; }
+
+float sq(float x) { return x * x; }
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+// Screen position with y from -1 (bottom) to 1 (top); x spans about -0.46 to 0.46. The canvas
+// counts xy in pixels from the top left, so y is turned over.
+vec2 frag(vec2 xy) {
+  vec2 fc = vec2(xy.x, uRes.y - xy.y);
+  return (2.0 * fc - uRes) / uRes.y;
+}
+// Size of one pixel in those units, used for anti-aliasing.
+float px() { return 2.0 / uRes.y; }
+// Triangular dither of one 8-bit step, so smooth gradients do not band.
+vec3 finish(vec3 c, vec2 xy) {
+  float n = hash12(xy) + hash12(xy + 19.19) - 1.0;
+  return clamp(c, 0.0, 1.0) + n / 255.0;
+}
