@@ -9,42 +9,22 @@
         id="custom_wallpapers"
         title="@string/rom_wallpapers"
         priority="2"
-        featured="blue_silk">
+        featured="custom.wallpapers.ribbon.RibbonWallpaper">
 
-        <static-wallpaper
-            id="xos16_frosted_fluidglass"
-            src="@drawable/xos16_frosted_fluidglass"
-            title="@string/wallpaper_xos16_frosted_fluidglass" />
+        <live-wallpaper
+            id="ribbon"
+            package="custom.wallpapers"
+            service="custom.wallpapers.ribbon.RibbonWallpaper" />
 
-        <static-wallpaper
-            id="xos16_dark_glass"
-            src="@drawable/xos16_dark_glass"
-            title="@string/wallpaper_xos16_dark_glass" />
+        <live-wallpaper
+            id="prism"
+            package="custom.wallpapers"
+            service="custom.wallpapers.prism.PrismWallpaper" />
 
-        <static-wallpaper
-            id="xos16_fluidglass_orange"
-            src="@drawable/xos16_fluidglass_orange"
-            title="@string/wallpaper_xos16_fluidglass_orange" />
-
-        <static-wallpaper
-            id="xos16_fluid_colors"
-            src="@drawable/xos16_fluid_colors"
-            title="@string/wallpaper_xos16_fluid_colors" />
-
-        <static-wallpaper
-            id="fluidglass_spiral"
-            src="@drawable/fluidglass_spiral"
-            title="@string/wallpaper_fluidglass_spiral" />
-
-        <static-wallpaper
-            id="blue_fluidglass"
-            src="@drawable/blue_fluidglass"
-            title="@string/wallpaper_blue_fluidglass" />
-
-        <static-wallpaper
-            id="sky_full_of_stars"
-            src="@drawable/sky_full_of_stars"
-            title="@string/wallpaper_sky_full_of_stars" />
+        <live-wallpaper
+            id="strata"
+            package="custom.wallpapers"
+            service="custom.wallpapers.strata.StrataWallpaper" />
 
     </category>
 </wallpapers>
