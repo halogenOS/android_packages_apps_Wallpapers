@@ -8,6 +8,7 @@
     <category
         id="custom_wallpapers"
         title="@string/rom_wallpapers"
+        picker="live"
         priority="2"
         featured="custom.wallpapers.ribbon.RibbonWallpaper">
 
