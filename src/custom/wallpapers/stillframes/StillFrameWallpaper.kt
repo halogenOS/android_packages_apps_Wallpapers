@@ -10,6 +10,7 @@ import custom.wallpapers.live.WallpaperDefinition
 import custom.wallpapers.prism.Prism
 import custom.wallpapers.ribbon.Ribbon
 import custom.wallpapers.strata.Strata
+import custom.wallpapers.valence.Valence
 
 /** A wallpaper of this app that has a still frame at the content URI in the string [uriRes]. */
 internal enum class StillFrameWallpaper(
@@ -18,7 +19,8 @@ internal enum class StillFrameWallpaper(
 ) {
     RIBBON(R.string.still_frame_ribbon, Ribbon),
     PRISM(R.string.still_frame_prism, Prism),
-    STRATA(R.string.still_frame_strata, Strata);
+    STRATA(R.string.still_frame_strata, Strata),
+    VALENCE(R.string.still_frame_valence, Valence);
 
     companion object {
         /** The wallpaper that has the still frame at [uri], or null when there is none. */

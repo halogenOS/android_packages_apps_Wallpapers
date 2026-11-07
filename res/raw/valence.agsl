@@ -1,0 +1,197 @@
+// SPDX-FileCopyrightText: The halogenOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Valence: the six elements of group 17 as thick glass tiles in a column that sways a little. The
+// logo floats beside them inside a tilted orbit that runs behind and in front of it, with seven
+// electrons and a glowing free place where the eighth would be. In the top left corner a soft,
+// tilted periodic table shows each element as a faint glowing point that twinkles slowly. It draws
+// in fixed blues. ShaderRenderer puts the text of logo.agsl in front of it, after the constants
+// and child shaders that Valence.kt declares: the layout, the cell kinds and the textures.
+
+// uP[0], uP[1]: G for the accent and the pale slab of the logo, uP[2], uP[3]: A for them, as
+//   slab() in logo.agsl reads them
+// uP[4]: offset x, y for the light fields, centre x, y for the back light
+// uP[5]: angle of the first electron, sway phase for the column, twinkle offset for the stars
+// uTileLabels: one cell for each element of group 17 from the top down, its labels in the alpha
+// uStarLabels: the soft symbols of the whole table, a cell for each place in it
+// uCells: one pixel for each place in the table, its alpha CELL_ELEMENT, CELL_GROUP_17 or 0
+
+const float TAU = 6.2831853;
+
+vec3 fields(vec2 p, float t, float frost) { return lightFields(p, t, frost, uP[4].xy, uP[4].zw); }
+
+// Adds light in color c at strength a: over the dark theme it shines, over the light theme it
+// tints towards a deeper c.
+vec3 shine(vec3 col, vec3 c, float a) {
+  return isDark() ? col + c * a : mix(col, c * 0.62, clamp(a, 0.0, 1.0) * 0.7);
+}
+
+// Signed distance to a box with half size b and corners rounded by r.
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// ---- The periodic table in the corner
+
+// Alpha in uCells at a place in the table: 0 outside the table and at an empty place.
+float kindAt(vec2 cell) { return uCells.eval(cell + 0.5).a; }
+
+vec3 starTable(vec3 col, vec2 p, float t) {
+  float ct = cos(STAR_TABLE_TILT), st = sin(STAR_TABLE_TILT);
+  vec2 q = p - STAR_TABLE_ORIGIN;
+  vec2 g = vec2(ct * q.x + st * q.y, st * q.x - ct * q.y) / STAR_TABLE_CELL;
+  // Away from the table and the halo around it, nothing lights up.
+  if (any(lessThan(g, vec2(-1.0))) || any(greaterThan(g, vec2(TABLE_COLUMNS, TABLE_ROWS) + 1.0))) return col;
+  float corner = exp(-length((p - STARS_BRIGHTEST) * vec2(1.0, 0.9)) / STARS_REACH);
+  vec2 cell = floor(g), f = fract(g);
+  // Each star lights the place it sits at and the halos around the stars next to it.
+  vec3 light = vec3(0.0);
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      vec2 c = cell + vec2(float(dx), float(dy));
+      float kind = kindAt(c);
+      if (kind <= 0.0) continue;
+      float h = hash12(c + 3.7);
+      float twinkle = 0.55 + 0.45 * sin(t * (0.35 + 0.4 * h) + h * 40.0 + uP[5].z);
+      float d = length(g - c - 0.5);
+      bool group17 = kind > 0.5 * (CELL_ELEMENT + CELL_GROUP_17);
+      vec3 tint = group17 ? hex(90.0, 200.0, 255.0) : hex(150.0, 190.0, 235.0);
+      light += tint * (exp(-sq(d / 0.07)) * 0.9 + exp(-d / 0.32) * 0.10) * twinkle;
+    }
+  }
+  vec3 soft = vec3(0.0);
+  if (kindAt(cell) > 0.0) {
+    float tile = exp(-sq(max(sdRoundBox(f - 0.5, vec2(0.44), 0.14), 0.0) / 0.10));
+    float txt = uStarLabels.eval((cell + f) * STAR_CELL_PX).a;
+    soft = hex(70.0, 130.0, 210.0) * tile * 0.025 + hex(160.0, 200.0, 240.0) * txt * 0.10;
+  }
+  vec3 add = (light * 0.36 + soft) * corner;
+  return isDark() ? col + add : mix(col, hex(40.0, 90.0, 160.0), clamp(length(add) * 0.7, 0.0, 0.25));
+}
+
+// ---- The column of group 17
+
+// Tile i of the column, 0 for fluorine at the top, depth 0 in front to 1 at the back.
+vec3 tile(vec3 col, vec2 p, vec2 c, float ang, float depth, int i, float t) {
+  float ca = cos(ang), sa = sin(ang);
+  mat2 R = mat2(ca, -sa, sa, ca);
+  vec2 lp = R * (p - c);
+  vec2 halfSize = vec2(TILE_HALF);
+  float blur = px() + depth * 0.010;
+  float d = sdRoundBox(lp, halfSize, TILE_CORNER);
+  // The tile is thick: its sides show towards the bottom right.
+  vec2 off = vec2(0.012, -0.018);
+  float dSide = d;
+  for (int k = 1; k <= 3; k++) {
+    dSide = min(dSide, sdRoundBox(R * (p - c - off * float(k) / 3.0), halfSize, TILE_CORNER));
+  }
+  float dShadow = sdRoundBox(R * (p - c - off * 2.2), halfSize, TILE_CORNER);
+  vec3 sideCol = isDark() ? hex(0.0, 52.0, 104.0) : hex(0.0, 96.0, 160.0);
+  col = glassSide(col, dSide, dShadow, blur, 0.05, sideCol, 0.10, 1.0);
+  float cov = 1.0 - smoothstep(-blur, blur, d);
+  if (cov <= 0.0) return col;
+  float inside = max(-d, 0.0);
+  vec2 uv = lp / (2.0 * TILE_HALF) + 0.5;
+  vec3 seen = fields(p + (c - p) * 0.2, t, 0.6);
+  float diag = clamp((uv.x + (1.0 - uv.y)) * 0.5, 0.0, 1.0);
+  float shade = float(i) / float(GROUP_17_COUNT - 1);
+  vec3 tint = mix(mix(hex(0.0, 180.0, 231.0), hex(0.0, 120.0, 180.0), diag),
+                  mix(hex(0.0, 110.0, 175.0), hex(0.0, 66.0, 124.0), diag), shade);
+  float facing = dot(normalize(lp + 1e-6), normalize(vec2(-0.6, 0.8)));
+  vec3 g = frostedGlass(seen, tint, 0.78, inside, blur, facing) + vec3(0.06) * uv.y;
+  vec2 labelAt = vec2(clamp(uv.x, 0.0, 1.0), float(i) + clamp(1.0 - uv.y, 0.0, 1.0)) * TILE_CELL_PX;
+  g = mix(g, hex(240.0, 248.0, 255.0), uTileLabels.eval(labelAt).a * (1.0 - depth * 0.6));
+  return mix(col, g, cov);
+}
+
+// Back to front: the last elements of the group sit furthest back, at the bottom.
+vec3 group17Column(vec3 col, vec2 p, float t) {
+  float sway = uP[5].y;
+  for (int j = GROUP_17_COUNT - 1; j >= 0; j--) {
+    float fj = float(j);
+    vec2 c = COLUMN_TOP + vec2(0.04 * sin(fj * 1.3 + t * 0.03 + sway), -fj * TILE_STEP);
+    c.y += 0.008 * sin(t * 0.21 + fj * 1.7 + sway);
+    float ang = -0.10 + 0.05 * sin(fj * 2.1 + t * 0.04 + sway);
+    col = tile(col, p, c, ang, fj / float(GROUP_17_COUNT - 1) * 0.5, j, t);
+  }
+  return col;
+}
+
+// ---- The orbit around the logo
+
+// Where the logo is at time t: between its two slabs, which drift together.
+vec2 logoCentre(float t) { return 0.5 * (slabCentre(uP[0], uP[2], t) + slabCentre(uP[1], uP[3], t)); }
+
+// v in the frame of the orbit: x along its long axis, y < 0 on the side towards the viewer.
+vec2 orbitFrame(vec2 v) {
+  float ct = cos(ORBIT_TILT), st = sin(ORBIT_TILT);
+  return vec2(ct * v.x + st * v.y, -st * v.x + ct * v.y);
+}
+
+vec2 onOrbit(vec2 c, float a) {
+  vec2 e = ORBIT_AXES * vec2(cos(a), sin(a));
+  float ct = cos(ORBIT_TILT), st = sin(ORBIT_TILT);
+  return c + vec2(ct * e.x - st * e.y, st * e.x + ct * e.y);
+}
+
+// Approximate distance to the orbit around c, and whether its nearest part lies in front of the
+// logo.
+float orbitDistance(vec2 p, vec2 c, out bool front) {
+  vec2 q = orbitFrame(p - c);
+  front = q.y < 0.0;
+  float k0 = length(q / ORBIT_AXES);
+  float k1 = length(q / (ORBIT_AXES * ORBIT_AXES));
+  return k0 * (k0 - 1.0) / k1;
+}
+
+vec3 orbitLine(vec3 col, float d, float strength) {
+  col = shine(col, hex(80.0, 170.0, 240.0), exp(-sq(d / 0.0018)) * 0.35 * strength);
+  return shine(col, hex(0.0, 140.0, 220.0), exp(-abs(d) / 0.02) * 0.05 * strength);
+}
+
+vec3 electron(vec3 col, vec2 p, vec2 c, float r) {
+  float d = length(p - c);
+  col = shine(col, hex(0.0, 180.0, 255.0), exp(-d / (r * 2.2)) * 0.30);
+  float cov = 1.0 - smoothstep(r - px(), r + px(), d);
+  vec2 n = (p - c) / r;
+  vec3 g = mix(hex(200.0, 235.0, 255.0), hex(0.0, 150.0, 220.0), clamp(length(n + vec2(0.35, -0.35)), 0.0, 1.0));
+  return mix(col, g, cov);
+}
+
+// A glowing ring that pulses where the eighth electron would sit.
+vec3 freePlace(vec3 col, vec2 p, vec2 c, float r, float t) {
+  float pulse = 0.6 + 0.4 * sin(t * 0.6);
+  float d = length(p - c);
+  col = shine(col, hex(120.0, 210.0, 255.0), exp(-sq((d - r * 1.3) / (r * 0.28))) * 1.6 * pulse);
+  return shine(col, hex(0.0, 170.0, 255.0), exp(-d / (r * 4.0)) * 0.18 * pulse);
+}
+
+// The electrons on the side of the logo set by front. The eighth place is the free one.
+vec3 electrons(vec3 col, vec2 p, vec2 c, float t, bool front) {
+  for (int k = 0; k < 8; k++) {
+    float a = uP[5].x + 0.045 * t + TAU * float(k) / 8.0;
+    if ((sin(a) < 0.0) != front) continue;
+    vec2 e = onOrbit(c, a);
+    float r = 0.0135 * (1.0 - 0.22 * sin(a));
+    col = k == 7 ? freePlace(col, p, e, r, t) : electron(col, p, e, r);
+  }
+  return col;
+}
+
+half4 main(vec2 xy) {
+  vec2 p = frag(xy);
+  float t = uT;
+  vec3 col = starTable(fields(p, t, 0.0), p, t);
+  col = group17Column(col, p, t);
+  vec2 c = logoCentre(t);
+  bool front;
+  float d = orbitDistance(p, c, front);
+  if (!front) col = orbitLine(col, d, 0.7);
+  col = electrons(col, p, c, t, false);
+  col = slab(col, p, uP[0], uP[2], t, uP[4].xy, uP[4].zw);
+  col = slab(col, p, uP[1], uP[3], t, uP[4].xy, uP[4].zw);
+  if (front) col = orbitLine(col, d, 1.0);
+  col = electrons(col, p, c, t, true);
+  return half4(finish(col, xy), 1.0);
+}

@@ -8,4 +8,5 @@
     <string name="still_frame_ribbon" translatable="false">content://custom.wallpapers.stillframes/ribbon</string>
     <string name="still_frame_prism" translatable="false">content://custom.wallpapers.stillframes/prism</string>
     <string name="still_frame_strata" translatable="false">content://custom.wallpapers.stillframes/strata</string>
+    <string name="still_frame_valence" translatable="false">content://custom.wallpapers.stillframes/valence</string>
 </resources>

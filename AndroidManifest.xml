@@ -73,6 +73,24 @@
                 android:value="@string/still_frame_strata" />
         </service>
 
+        <!-- The label is the name of the wallpaper in the wallpaper picker. -->
+        <service
+            android:name=".valence.ValenceWallpaper"
+            android:label="@string/wallpaper_valence"
+            android:permission="android.permission.BIND_WALLPAPER"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/live_wallpaper" />
+            <meta-data
+                android:name="com.android.wallpaper.thumbnail_uri"
+                android:value="@string/still_frame_valence" />
+        </service>
+
         <!--
             Returns the still frames at the URIs in the com.android.wallpaper.thumbnail_uri meta-data
             of the wallpaper services. Read by the wallpaper pickers, which need this permission to

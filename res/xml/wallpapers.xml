@@ -27,5 +27,10 @@
             package="custom.wallpapers"
             service="custom.wallpapers.strata.StrataWallpaper" />
 
+        <live-wallpaper
+            id="valence"
+            package="custom.wallpapers"
+            service="custom.wallpapers.valence.ValenceWallpaper" />
+
     </category>
 </wallpapers>
