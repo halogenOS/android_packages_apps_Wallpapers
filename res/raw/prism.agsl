@@ -3,139 +3,17 @@
 
 // Prism: the two rounded triangles of the boot logo float as thick glass slabs over soft fields
 // of light, with smaller slabs at other depths. It draws in fixed blues, not in the theme colors.
+// ShaderRenderer puts the text of logo.agsl in front of it.
 
-// A color from its red, green and blue in 8-bit steps.
-vec3 hex(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float fbm3(vec2 p) {
-  float s = 0.0, a = 0.5;
-  for (int i = 0; i < 3; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
-  return s;
-}
-float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
-  vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
-  vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
-  vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
-  vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
-  vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
-  float s = sign(e0.x * e2.y - e0.y * e2.x);
-  vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
-                   vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
-                   vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
-  return -sqrt(d.x) * sign(d.y);
-}
-// Logo triangle pointing left, as in the boot animation: tip at (-1, 0),
-// flat side from (0.5, -0.8) to (0.5, 0.8), corners rounded.
-float sdLogo(vec2 p) {
-  const float r = 0.10;
-  const vec2 ic = vec2(0.02, 0.0);
-  const float k = 1.0 - r / 0.48;
-  return sdTri(p, ic + (vec2(-1.0, 0.0) - ic) * k, ic + (vec2(0.5, -0.8) - ic) * k, ic + (vec2(0.5, 0.8) - ic) * k) - r;
-}
-
+// uP[i], uP[6 + i]: the G and A of slab i, as slab() in logo.agsl reads them
 // uP[12]: offset x, offset y of the fields of light
 // uP[13]: unused x, y, centre of the back light x, y
-// frost spreads the light a little, as seen through frosted glass.
-vec3 backdrop(vec2 p, float t, float frost) {
-  vec2 q = p * 0.7 + uP[12].xy;
-  float w1 = smoothstep(0.35, 0.75, fbm3(q + vec2(t * 0.015, -t * 0.010)));
-  float w2 = smoothstep(0.45, 0.80, fbm3(q * 1.6 + vec2(3.1, 7.7) - vec2(0.0, t * 0.012)));
-  float g = smoothstep(1.2, -1.2, p.y);
-  float glow = exp(-length((p - uP[13].zw) * vec2(1.0, 0.8)) / (0.55 + frost * 0.15));
-  vec3 c;
-  if (isDark()) {
-    c = mix(hex(3.0, 8.0, 20.0), hex(8.0, 26.0, 58.0), g);
-    c = mix(c, hex(0.0, 84.0, 150.0), w1 * 0.55);
-    c = mix(c, hex(20.0, 60.0, 130.0), w2 * 0.35);
-    c += hex(0.0, 150.0, 210.0) * glow * 0.30;
-    c *= 1.0 - 0.18 * sq(p.x * 1.4);
-  } else {
-    c = mix(hex(248.0, 250.0, 253.0), hex(220.0, 232.0, 246.0), g);
-    c = mix(c, hex(178.0, 214.0, 242.0), w1 * 0.55);
-    c = mix(c, hex(196.0, 214.0, 240.0), w2 * 0.30);
-    c = mix(c, vec3(1.0), glow * 0.25);
-  }
-  return c;
-}
-
 half4 main(vec2 xy) {
   vec2 p = frag(xy);
   float t = uT;
-  bool dark = isDark();
-  vec3 col = backdrop(p, t, 0.0);
-  vec2 Ld = normalize(vec2(-0.6, 0.8));
+  vec3 col = lightFields(p, t, 0.0, uP[12].xy, uP[13].zw);
   for (int i = 0; i < 6; i++) {
-    vec4 G = uP[i];          // centre x, centre y, size, rotation
-    vec4 A = uP[6 + i];      // kind (0 accent, 1 pale), blur, opacity, motion phase
-    if (A.z <= 0.0) continue;
-    vec2 c = G.xy + vec2(0.0, 0.012 * sin(t * 0.25 + A.w));
-    float ang = G.w + 0.03 * sin(t * 0.17 + A.w * 1.7);
-    float ca = cos(ang), sa = sin(ang);
-    mat2 R = mat2(ca, -sa, sa, ca);                 // turns screen space into the triangle frame
-    float mirror = A.x > 0.5 ? -1.0 : 1.0;          // the pale triangle points right
-    vec2 lp = R * (p - c) / G.z;
-    lp.x *= mirror;
-    float d = sdLogo(lp) * G.z;
-    float blur = A.y + px();
-    // The slab is thick: its sides show towards the bottom right.
-    vec2 off = vec2(0.035, -0.055) * G.z;
-    float dSide = d;
-    for (int k = 1; k <= 3; k++) {
-      vec2 sp = R * (p - c - off * float(k) / 3.0) / G.z;
-      sp.x *= mirror;
-      dSide = min(dSide, sdLogo(sp) * G.z);
-    }
-    if (dark) {
-      col += hex(0.0, 180.0, 255.0) * exp(-max(dSide, 0.0) / (0.10 * G.z)) * 0.16 * A.z * (1.0 - A.x * 0.4);
-    } else {
-      vec2 sp = R * (p - c - off * 2.2) / G.z;
-      sp.x *= mirror;
-      float sh = 1.0 - smoothstep(-0.05 * G.z, 0.12 * G.z + blur, sdLogo(sp) * G.z);
-      col = mix(col, col * vec3(0.72, 0.83, 0.95), sh * 0.40 * A.z);
-    }
-    vec3 sideCol = A.x < 0.5
-        ? (dark ? hex(0.0, 66.0, 124.0) : hex(0.0, 96.0, 160.0))
-        : (dark ? hex(96.0, 136.0, 175.0) : hex(168.0, 198.0, 224.0));
-    float sideCov = 1.0 - smoothstep(-blur, blur, dSide);
-    col = mix(col, sideCol, sideCov * A.z * 0.9);
-    float cov = 1.0 - smoothstep(-blur, blur, d);
-    if (cov <= 0.0) continue;
-    const float e = 0.002;
-    vec2 gl = vec2(sdLogo(lp + vec2(e, 0.0)) - sdLogo(lp - vec2(e, 0.0)),
-                   sdLogo(lp + vec2(0.0, e)) - sdLogo(lp - vec2(0.0, e)));
-    gl.x *= mirror;
-    vec2 gp = normalize(gl * R + 1e-6);             // outward direction in screen space
-    float inside = max(-d, 0.0);
-    float b = clamp(inside / (0.06 * G.z), 0.0, 1.0);
-    float slope = sq(1.0 - b);
-    vec3 n = normalize(vec3(gp * slope * 1.2, 1.0));
-    vec2 refr = p + (c - p) * 0.18 - n.xy * 0.05;   // the slab magnifies a little and bends at its rim
-    vec3 seen = backdrop(refr, t, 0.6 + A.y * 8.0);
-    vec2 sx = vec2(lp.x * mirror, lp.y);
-    float xmin = A.x > 0.5 ? -0.5 : -1.0;
-    float diag = clamp(((sx.x - xmin) / 1.5 + (0.8 - sx.y) / 1.6) * 0.5, 0.0, 1.0);
-    vec3 tint; float op;
-    if (A.x < 0.5) {
-      tint = mix(hex(0.0, 180.0, 231.0), hex(0.0, 120.0, 180.0), diag);
-      op = 0.80;
-    } else {
-      tint = mix(hex(200.0, 230.0, 255.0), hex(150.0, 200.0, 230.0), diag);
-      op = 0.72;
-    }
-    vec3 g = mix(seen, tint, op) + tint * 0.06 + 0.03;   // frosted glass scatters some light
-    float facing = dot(gp, Ld);
-    float rw = max(0.0022, blur * 0.8);
-    g += vec3(0.85, 0.95, 1.0) * exp(-sq((inside - 0.0025) / rw))
-         * (0.25 + 0.75 * max(facing, 0.0)) * 0.9;
-    g *= 1.0 - 0.28 * slope * max(-facing, 0.0);
-    g += tint * slope * 0.25 * max(facing, 0.0);
-    g += vec3(0.06) * smoothstep(-0.8, 0.8, sx.y);
-    col = mix(col, g, cov * A.z);
+    col = slab(col, p, uP[i], uP[6 + i], t, uP[12].xy, uP[13].zw);
   }
   return half4(finish(col, xy), 1.0);
 }

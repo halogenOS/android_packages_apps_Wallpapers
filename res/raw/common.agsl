@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Shared by every wallpaper shader, which follows this text in the same program. ShaderRenderer
-// puts the declaration of uP in front of it, with its size.
+// puts the declarations whose values come from Kotlin in front of it, uP with its size among them.
 
 uniform vec2 uRes;
 uniform float uT;
@@ -11,6 +11,8 @@ uniform float uLight;
 bool isDark() { return uLight < 0.5; }
 
 float sq(float x) { return x * x; }
+// A color from its red, green and blue in 8-bit steps.
+vec3 hex(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);

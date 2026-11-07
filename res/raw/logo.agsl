@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: The halogenOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// The two rounded triangles of the boot logo as thick glass slabs over soft fields of light, in
+// fixed blues, and the glass they are made of. Shared by the wallpaper shaders that show the logo,
+// which follow this text in the same program.
+
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm3(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 3; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
+  return s;
+}
+float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+  vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
+  vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
+  vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float s = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                   vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                   vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+  return -sqrt(d.x) * sign(d.y);
+}
+// Logo triangle pointing left, as in the boot animation: tip at (-1, 0),
+// flat side from (0.5, -0.8) to (0.5, 0.8), corners rounded.
+float sdLogo(vec2 p) {
+  const float r = 0.10;
+  const vec2 ic = vec2(0.02, 0.0);
+  const float k = 1.0 - r / 0.48;
+  return sdTri(p, ic + (vec2(-1.0, 0.0) - ic) * k, ic + (vec2(0.5, -0.8) - ic) * k, ic + (vec2(0.5, 0.8) - ic) * k) - r;
+}
+
+// The fields of light behind the slabs, shifted by offset, with the back light at centre.
+// frost spreads the light a little, as seen through frosted glass.
+vec3 lightFields(vec2 p, float t, float frost, vec2 offset, vec2 centre) {
+  vec2 q = p * 0.7 + offset;
+  float w1 = smoothstep(0.35, 0.75, fbm3(q + vec2(t * 0.015, -t * 0.010)));
+  float w2 = smoothstep(0.45, 0.80, fbm3(q * 1.6 + vec2(3.1, 7.7) - vec2(0.0, t * 0.012)));
+  float g = smoothstep(1.2, -1.2, p.y);
+  float glow = exp(-length((p - centre) * vec2(1.0, 0.8)) / (0.55 + frost * 0.15));
+  vec3 c;
+  if (isDark()) {
+    c = mix(hex(3.0, 8.0, 20.0), hex(8.0, 26.0, 58.0), g);
+    c = mix(c, hex(0.0, 84.0, 150.0), w1 * 0.55);
+    c = mix(c, hex(20.0, 60.0, 130.0), w2 * 0.35);
+    c += hex(0.0, 150.0, 210.0) * glow * 0.30;
+    c *= 1.0 - 0.18 * sq(p.x * 1.4);
+  } else {
+    c = mix(hex(248.0, 250.0, 253.0), hex(220.0, 232.0, 246.0), g);
+    c = mix(c, hex(178.0, 214.0, 242.0), w1 * 0.55);
+    c = mix(c, hex(196.0, 214.0, 240.0), w2 * 0.30);
+    c = mix(c, vec3(1.0), glow * 0.25);
+  }
+  return c;
+}
+
+// The sides of a thick piece of glass over col, at distance dSide from them, and the glow it
+// gives off in the dark theme or the shadow it casts in the light theme, at distance dShadow from
+// that shadow. reach sets how far glow and shadow spread, glow how bright the glow is, and amount
+// how much of the glass shows.
+vec3 glassSide(vec3 col, float dSide, float dShadow, float blur, float reach, vec3 sideCol,
+               float glow, float amount) {
+  if (isDark()) {
+    col += hex(0.0, 180.0, 255.0) * exp(-max(dSide, 0.0) / reach) * glow;
+  } else {
+    float sh = 1.0 - smoothstep(-0.5 * reach, 1.2 * reach + blur, dShadow);
+    col = mix(col, col * vec3(0.72, 0.83, 0.95), sh * 0.40 * amount);
+  }
+  float sideCov = 1.0 - smoothstep(-blur, blur, dSide);
+  return mix(col, sideCol, sideCov * amount * 0.9);
+}
+
+// The face of frosted glass of color tint and opacity op over seen, what lies behind it, with its
+// rim lit where it faces the light. inside is the distance from its edge inwards.
+vec3 frostedGlass(vec3 seen, vec3 tint, float op, float inside, float blur, float facing) {
+  vec3 g = mix(seen, tint, op) + tint * 0.06 + 0.03;   // frosted glass scatters some light
+  float rw = max(0.0022, blur * 0.8);
+  return g + vec3(0.85, 0.95, 1.0) * exp(-sq((inside - 0.0025) / rw))
+       * (0.25 + 0.75 * max(facing, 0.0)) * 0.9;
+}
+
+// Where a slab with G and A, as slab() reads them, is at time t: it drifts up and down slowly.
+vec2 slabCentre(vec4 G, vec4 A, float t) { return G.xy + vec2(0.0, 0.012 * sin(t * 0.25 + A.w)); }
+
+// One slab over col. G: centre x, centre y, size, rotation. A: kind (0 accent, 1 pale), blur,
+// opacity, motion phase. The fields of light seen through it are those of lightFields with
+// offset and centre.
+vec3 slab(vec3 col, vec2 p, vec4 G, vec4 A, float t, vec2 offset, vec2 centre) {
+  if (A.z <= 0.0) return col;
+  bool dark = isDark();
+  vec2 Ld = normalize(vec2(-0.6, 0.8));
+  vec2 c = slabCentre(G, A, t);
+  float ang = G.w + 0.03 * sin(t * 0.17 + A.w * 1.7);
+  float ca = cos(ang), sa = sin(ang);
+  mat2 R = mat2(ca, -sa, sa, ca);                 // turns screen space into the triangle frame
+  float mirror = A.x > 0.5 ? -1.0 : 1.0;          // the pale triangle points right
+  vec2 lp = R * (p - c) / G.z;
+  lp.x *= mirror;
+  float d = sdLogo(lp) * G.z;
+  float blur = A.y + px();
+  // The slab is thick: its sides show towards the bottom right.
+  vec2 off = vec2(0.035, -0.055) * G.z;
+  float dSide = d;
+  for (int k = 1; k <= 3; k++) {
+    vec2 sp = R * (p - c - off * float(k) / 3.0) / G.z;
+    sp.x *= mirror;
+    dSide = min(dSide, sdLogo(sp) * G.z);
+  }
+  vec2 shadowAt = R * (p - c - off * 2.2) / G.z;
+  shadowAt.x *= mirror;
+  vec3 sideCol = A.x < 0.5
+      ? (dark ? hex(0.0, 66.0, 124.0) : hex(0.0, 96.0, 160.0))
+      : (dark ? hex(96.0, 136.0, 175.0) : hex(168.0, 198.0, 224.0));
+  col = glassSide(col, dSide, sdLogo(shadowAt) * G.z, blur, 0.10 * G.z, sideCol,
+                  0.16 * A.z * (1.0 - A.x * 0.4), A.z);
+  float cov = 1.0 - smoothstep(-blur, blur, d);
+  if (cov <= 0.0) return col;
+  const float e = 0.002;
+  vec2 gl = vec2(sdLogo(lp + vec2(e, 0.0)) - sdLogo(lp - vec2(e, 0.0)),
+                 sdLogo(lp + vec2(0.0, e)) - sdLogo(lp - vec2(0.0, e)));
+  gl.x *= mirror;
+  vec2 gp = normalize(gl * R + 1e-6);             // outward direction in screen space
+  float inside = max(-d, 0.0);
+  float b = clamp(inside / (0.06 * G.z), 0.0, 1.0);
+  float slope = sq(1.0 - b);
+  vec3 n = normalize(vec3(gp * slope * 1.2, 1.0));
+  vec2 refr = p + (c - p) * 0.18 - n.xy * 0.05;   // the slab magnifies a little and bends at its rim
+  vec3 seen = lightFields(refr, t, 0.6 + A.y * 8.0, offset, centre);
+  vec2 sx = vec2(lp.x * mirror, lp.y);
+  float xmin = A.x > 0.5 ? -0.5 : -1.0;
+  float diag = clamp(((sx.x - xmin) / 1.5 + (0.8 - sx.y) / 1.6) * 0.5, 0.0, 1.0);
+  vec3 tint; float op;
+  if (A.x < 0.5) {
+    tint = mix(hex(0.0, 180.0, 231.0), hex(0.0, 120.0, 180.0), diag);
+    op = 0.80;
+  } else {
+    tint = mix(hex(200.0, 230.0, 255.0), hex(150.0, 200.0, 230.0), diag);
+    op = 0.72;
+  }
+  float facing = dot(gp, Ld);
+  vec3 g = frostedGlass(seen, tint, op, inside, blur, facing);
+  g *= 1.0 - 0.28 * slope * max(-facing, 0.0);
+  g += tint * slope * 0.25 * max(facing, 0.0);
+  g += vec3(0.06) * smoothstep(-0.8, 0.8, sx.y);
+  return mix(col, g, cov * A.z);
+}
