@@ -4,13 +4,17 @@
 package custom.wallpapers.live
 
 import android.app.WallpaperColors
+import android.content.res.Resources
 import android.graphics.Color
 import kotlin.time.Duration
 
 /** One wallpaper drawn by a shader, as [ShaderWallpaperService] shows it. */
 internal interface WallpaperDefinition {
-    /** Raw resource with the shader, which runs after the shared text of common.agsl. */
-    val shaderRes: Int
+    /**
+     * Raw resources with the text of the shader, which follows the shared text of common.agsl:
+     * first the shared libraries it uses, then its own text.
+     */
+    val shaderSources: List<Int>
 
     /**
      * Whether the shader draws in the tones of the system theme. Only such a shader gets uTone and
@@ -26,6 +30,9 @@ internal interface WallpaperDefinition {
 
     /** The uP uniform of the picture for [seed]. */
     fun params(seed: Int): ShaderParams
+
+    /** Declarations with values from Kotlin for this shader, beyond those of every shader. */
+    fun declarations(resources: Resources): List<ShaderDeclaration> = emptyList()
 }
 
 /** Three colors reported to the system theme. */

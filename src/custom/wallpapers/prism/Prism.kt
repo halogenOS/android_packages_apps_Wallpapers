@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The two triangles of the boot logo float as glass slabs over soft fields of light. */
 internal object Prism : WallpaperDefinition {
-    override val shaderRes = R.raw.prism
+    override val shaderSources = listOf(R.raw.prism)
     override val takesThemeColors = false
     override val stepLength = 0.8.seconds
     override val colors =

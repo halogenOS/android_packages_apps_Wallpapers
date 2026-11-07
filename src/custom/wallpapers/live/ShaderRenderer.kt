@@ -22,17 +22,27 @@ internal class ShaderRenderer(
     seed: Int,
     palette: ThemePalette,
 ) {
+    private val declarations =
+        buildList {
+            add(ShaderDeclaration.UniformArray("vec4", "uP", ShaderParams.ROWS))
+            if (definition.takesThemeColors) addAll(themeDeclarations())
+            addAll(definition.declarations(resources))
+        }
+
     private val shader =
         RuntimeShader(
-                listOfNotNull(
-                        uniformArray("vec4", "uP", ShaderParams.ROWS),
-                        resources.readText(R.raw.common),
-                        if (definition.takesThemeColors) resources.readThemeText() else null,
-                        resources.readText(definition.shaderRes),
-                    )
+                buildList {
+                        addAll(declarations.map { it.text })
+                        add(resources.readText(R.raw.common))
+                        if (definition.takesThemeColors) add(resources.readText(R.raw.theme))
+                        addAll(definition.shaderSources.map(resources::readText))
+                    }
                     .joinToString(separator = "\n")
             )
-            .apply { setFloatUniform("uP", definition.params(seed).floats) }
+            .apply {
+                setFloatUniform("uP", definition.params(seed).floats)
+                declarations.forEach { it.applyTo(this) }
+            }
 
     private val paint = Paint().apply { shader = this@ShaderRenderer.shader }
 
@@ -65,19 +75,13 @@ internal class ShaderRenderer(
 }
 
 /**
- * The text of theme.agsl, after the declarations it relies on and whose sizes come from Kotlin: the
- * uniform uTone, and the indices of the palettes and shades in uTone.
+ * The declarations theme.agsl relies on, whose sizes come from Kotlin: the uniform uTone, and the
+ * indices of the palettes and shades in uTone.
  */
-private fun Resources.readThemeText() =
-    (listOf(uniformArray("vec3", "uTone", ThemePalette.TONE_COUNT)) +
-            Palette.entries.map { intConstant(it.shaderName, it.offset) } +
-            Shade.entries.map { intConstant(it.shaderName, it.offset) } +
-            readText(R.raw.theme))
-        .joinToString(separator = "\n")
-
-private fun uniformArray(type: String, name: String, size: Int) = "uniform $type $name[$size];"
-
-private fun intConstant(name: String, value: Int) = "const int $name = $value;"
+private fun themeDeclarations() =
+    listOf(ShaderDeclaration.UniformArray("vec3", "uTone", ThemePalette.TONE_COUNT)) +
+        Palette.entries.map { ShaderDeclaration.IntConstant(it.shaderName, it.offset) } +
+        Shade.entries.map { ShaderDeclaration.IntConstant(it.shaderName, it.offset) }
 
 /** Red, green and blue of each color, as a vec3 array uniform reads them. */
 private fun List<Int>.toRgbUniform() =

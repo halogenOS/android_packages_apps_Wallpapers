@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Six glass waves stack up below the clock, each bending the view of the waves behind it. */
 internal object Strata : WallpaperDefinition {
-    override val shaderRes = R.raw.strata
+    override val shaderSources = listOf(R.raw.strata)
     override val takesThemeColors = true
     override val stepLength = 0.3.seconds
     override val colors =

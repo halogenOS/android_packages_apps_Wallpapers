@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** A twisting glass ribbon flows through the screen. */
 internal object Ribbon : WallpaperDefinition {
-    override val shaderRes = R.raw.ribbon
+    override val shaderSources = listOf(R.raw.ribbon)
     override val takesThemeColors = true
     override val stepLength = 0.12.seconds
     override val colors =
