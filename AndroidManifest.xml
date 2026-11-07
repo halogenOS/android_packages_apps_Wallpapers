@@ -32,6 +32,9 @@
             <meta-data
                 android:name="android.service.wallpaper"
                 android:resource="@xml/live_wallpaper" />
+            <meta-data
+                android:name="com.android.wallpaper.thumbnail_uri"
+                android:value="@string/still_frame_ribbon" />
         </service>
 
         <!-- The label is the name of the wallpaper in the wallpaper picker. -->
@@ -47,6 +50,9 @@
             <meta-data
                 android:name="android.service.wallpaper"
                 android:resource="@xml/live_wallpaper" />
+            <meta-data
+                android:name="com.android.wallpaper.thumbnail_uri"
+                android:value="@string/still_frame_prism" />
         </service>
 
         <!-- The label is the name of the wallpaper in the wallpaper picker. -->
@@ -62,6 +68,20 @@
             <meta-data
                 android:name="android.service.wallpaper"
                 android:resource="@xml/live_wallpaper" />
+            <meta-data
+                android:name="com.android.wallpaper.thumbnail_uri"
+                android:value="@string/still_frame_strata" />
         </service>
+
+        <!--
+            Returns the still frames at the URIs in the com.android.wallpaper.thumbnail_uri meta-data
+            of the wallpaper services. Read by the wallpaper pickers, which need this permission to
+            set live wallpapers.
+        -->
+        <provider
+            android:name=".stillframes.StillFrameProvider"
+            android:authorities="custom.wallpapers.stillframes"
+            android:permission="android.permission.SET_WALLPAPER_COMPONENT"
+            android:exported="true" />
     </application>
 </manifest>

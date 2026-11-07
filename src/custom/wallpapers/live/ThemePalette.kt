@@ -16,13 +16,14 @@ internal data class ThemePalette(val brightness: Brightness, val tones: List<Int
         /** Number of tones, palettes times shades, in the order [of] reads them. */
         val TONE_COUNT = Palette.entries.size * Shade.entries.size
 
-        fun of(context: Context, withTones: Boolean) =
+        /** The theme of [context], with tones only when [definition] takes theme colors. */
+        fun of(context: Context, definition: WallpaperDefinition) =
             ThemePalette(
                 brightness =
                     if (context.resources.configuration.isNightModeActive) Brightness.DARK
                     else Brightness.LIGHT,
                 tones =
-                    if (withTones)
+                    if (definition.takesThemeColors)
                         Palette.entries.flatMap { palette ->
                             Shade.entries.map { context.getColor(palette.colorOf(it)) }
                         }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: The halogenOS Project
+    SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- The content URIs of the still frames, in the meta-data of the wallpaper services. -->
+    <string name="still_frame_ribbon" translatable="false">content://custom.wallpapers.stillframes/ribbon</string>
+    <string name="still_frame_prism" translatable="false">content://custom.wallpapers.stillframes/prism</string>
+    <string name="still_frame_strata" translatable="false">content://custom.wallpapers.stillframes/strata</string>
+</resources>

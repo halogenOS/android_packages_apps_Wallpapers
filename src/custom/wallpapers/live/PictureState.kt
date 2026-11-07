@@ -25,7 +25,9 @@ internal class PictureState private constructor(val seed: Int, t: Duration) {
          * The picture on the home and lock screen, one for the whole process. Each engine created
          * later in the boot continues it instead of starting again at t = 0.
          */
-        fun onScreens(context: Context) =
-            onScreens ?: PictureState(BootSeed.read(context), Duration.ZERO).also { onScreens = it }
+        fun onScreens(context: Context) = onScreens ?: atStart(context).also { onScreens = it }
+
+        /** The picture of this boot as it starts, at t = 0. */
+        fun atStart(context: Context) = PictureState(BootSeed.read(context), Duration.ZERO)
     }
 }

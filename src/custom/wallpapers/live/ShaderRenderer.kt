@@ -4,15 +4,18 @@
 package custom.wallpapers.live
 
 import android.content.res.Resources
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.os.Looper
+import android.util.Size
 import android.view.SurfaceHolder
 import custom.wallpapers.R
+import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
-/** Draws the shader of a wallpaper over the whole surface, on the hardware canvas. */
+/** Draws the shader of a wallpaper over a whole surface or canvas. */
 internal class ShaderRenderer(
     resources: Resources,
     definition: WallpaperDefinition,
@@ -47,12 +50,17 @@ internal class ShaderRenderer(
         check(Looper.getMainLooper().isCurrentThread) { "Wallpapers draw on the main thread" }
         val canvas = holder.lockHardwareCanvas() ?: return
         try {
-            shader.setFloatUniform("uRes", canvas.width.toFloat(), canvas.height.toFloat())
-            shader.setFloatUniform("uT", picture.t.toDouble(DurationUnit.SECONDS).toFloat())
-            canvas.drawPaint(paint)
+            draw(canvas, Size(canvas.width, canvas.height), picture.t)
         } finally {
             holder.unlockCanvasAndPost(canvas)
         }
+    }
+
+    /** Draws the picture at time [t] over [canvas], which is [size] large. */
+    fun draw(canvas: Canvas, size: Size, t: Duration) {
+        shader.setFloatUniform("uRes", size.width.toFloat(), size.height.toFloat())
+        shader.setFloatUniform("uT", t.toDouble(DurationUnit.SECONDS).toFloat())
+        canvas.drawPaint(paint)
     }
 }
 

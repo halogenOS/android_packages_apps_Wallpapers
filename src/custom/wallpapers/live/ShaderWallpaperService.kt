@@ -87,8 +87,7 @@ internal constructor(private val definition: WallpaperDefinition) : WallpaperSer
             if (brightnessChanged) notifyColorsChanged()
         }
 
-        private fun readPalette() =
-            ThemePalette.of(this@ShaderWallpaperService, withTones = definition.takesThemeColors)
+        private fun readPalette() = ThemePalette.of(this@ShaderWallpaperService, definition)
 
         private fun updateInView() {
             scheduler.inView = visible && hasSurface
