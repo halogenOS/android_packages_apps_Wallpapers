@@ -13,7 +13,4 @@ internal object AllTriggers {
     /** On the home and lock screen: a step every minute on the charger, every hour on battery. */
     fun forScreen(context: Context): List<Trigger> =
         listOf(IntervalTrigger(context, onCharger = 60.seconds, onBattery = 1.hours))
-
-    /** In a preview: the motion at the frame rate of the display, in real time. */
-    fun forPreview(): List<Trigger> = listOf(DisplayFrameTrigger())
 }

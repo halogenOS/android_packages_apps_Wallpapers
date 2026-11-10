@@ -14,10 +14,8 @@ internal class FrameScheduler(
 ) {
     private val requests =
         object : FrameRequests {
-            override fun step() = advance(stepLength)
-
-            override fun advance(by: Duration) {
-                picture.advance(by)
+            override fun step() {
+                picture.advance(stepLength)
                 draw()
             }
         }

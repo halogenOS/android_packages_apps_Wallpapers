@@ -3,8 +3,6 @@
 
 package custom.wallpapers.live
 
-import kotlin.time.Duration
-
 /** Asks for frames while the wallpaper is in view. */
 internal interface Trigger {
     /** The wallpaper came into view: from now on, ask [frames] for the frames that fall due. */
@@ -18,7 +16,4 @@ internal interface Trigger {
 internal interface FrameRequests {
     /** Draws the picture with t one step of the wallpaper further. */
     fun step()
-
-    /** Draws the picture with t moved on [by]. */
-    fun advance(by: Duration)
 }

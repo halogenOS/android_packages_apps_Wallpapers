@@ -23,21 +23,19 @@ internal constructor(private val definition: WallpaperDefinition) : WallpaperSer
     }
 
     private inner class ShaderEngine : Engine() {
-        private val screenPicture = PictureState.onScreens(this@ShaderWallpaperService)
+        private val picture = PictureState.onScreens(this@ShaderWallpaperService)
 
         // Written on the main thread, read by onComputeColors on a binder thread too.
         @Volatile private var palette = readPalette()
 
-        private val renderer = ShaderRenderer(resources, definition, screenPicture.seed, palette)
+        private val renderer = ShaderRenderer(resources, definition, picture.seed, palette)
 
-        // Chosen on first use, once the engine knows whether it runs in a preview. A preview moves
-        // a picture of its own, so the screens do not jump ahead after it.
-        private val picture by lazy { if (isPreview) screenPicture.copy() else screenPicture }
-
+        // Chosen on first use, once the engine knows whether it runs in a preview. A preview
+        // shows the picture of the screens as it is and never moves it.
         private val scheduler by lazy {
             FrameScheduler(
                 triggers =
-                    if (isPreview) AllTriggers.forPreview()
+                    if (isPreview) emptyList()
                     else AllTriggers.forScreen(this@ShaderWallpaperService),
                 picture = picture,
                 stepLength = definition.stepLength,

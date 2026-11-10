@@ -15,9 +15,6 @@ internal class PictureState private constructor(val seed: Int, t: Duration) {
         t += by
     }
 
-    /** A picture of its own, starting at the t of this one. */
-    fun copy() = PictureState(seed, t)
-
     companion object {
         private var onScreens: PictureState? = null
 
