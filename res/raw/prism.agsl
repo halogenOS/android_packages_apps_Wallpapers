@@ -3,7 +3,7 @@
 
 // Prism: the two rounded triangles of the boot logo float as thick glass slabs over soft fields
 // of light, with smaller slabs at other depths. It draws in fixed blues, not in the theme colors.
-// ShaderRenderer puts the text of logo.agsl in front of it.
+// ShaderRenderer puts the text of logo_blues.agsl and logo.agsl in front of it.
 
 // uP[i], uP[6 + i]: the G and A of slab i, as slab() in logo.agsl reads them
 // uP[12]: offset x, offset y of the fields of light

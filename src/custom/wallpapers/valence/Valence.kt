@@ -28,8 +28,8 @@ import kotlin.time.Duration.Companion.seconds
  * corner.
  */
 internal object Valence : WallpaperDefinition {
-    override val shaderSources = listOf(R.raw.logo, R.raw.valence)
-    override val takesThemeColors = false
+    override val shaderSources = listOf(R.raw.logo_tones, R.raw.logo, R.raw.valence)
+    override val takesThemeColors = true
     override val stepLength = 1.0.seconds
     override val colors = LOGO_COLORS
 

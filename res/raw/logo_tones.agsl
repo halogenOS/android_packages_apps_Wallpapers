@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: The halogenOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// The colors of logo.agsl in the tones of the system theme, as theme.agsl describes them, each
+// matched to the fixed blue in logo_blues.agsl. A wallpaper that draws the logo in the theme colors
+// puts this text in front of logo.agsl.
+
+vec3 fieldTop() {
+  return isDark() ? mix(uTone[A2 + S1000], uTone[A2 + S900], 0.22)
+                  : mix(uTone[N1 + S50], uTone[N1 + S10], 0.80);
+}
+vec3 fieldBottom() {
+  return isDark() ? mix(uTone[A1 + S1000], uTone[A1 + S900], 0.98)
+                  : mix(uTone[A2 + S100], uTone[A2 + S50], 0.30);
+}
+vec3 fieldWave() {
+  return isDark() ? mix(uTone[A1 + S700], uTone[A1 + S600], 0.51)
+                  : mix(uTone[A1 + S200], uTone[A1 + S100], 0.39);
+}
+vec3 fieldFineWave() {
+  return isDark() ? mix(uTone[A1 + S800], uTone[A1 + S700], 0.67)
+                  : mix(uTone[A2 + S200], uTone[A2 + S100], 0.51);
+}
+vec3 fieldGlow() { return isDark() ? mix(uTone[A1 + S500], uTone[A1 + S400], 0.85) : vec3(1.0); }
+
+vec3 glassGlow() { return glow(); }
+vec3 glassShadow() { return mix(uTone[A1 + S200], uTone[A1 + S100], 0.38); }
+vec3 glassRim() { return mix(uTone[A2 + S100], uTone[A2 + S50], 0.82); }
+
+vec3 accentSide() {
+  return isDark() ? mix(uTone[A1 + S800], uTone[A1 + S700], 0.77)
+                  : mix(uTone[A1 + S700], uTone[A1 + S600], 0.94);
+}
+vec3 accentLit() { return accent(); }
+vec3 accentShaded() { return mix(uTone[A1 + S600], uTone[A1 + S500], 0.79); }
+
+vec3 paleSide() {
+  return isDark() ? mix(uTone[A1 + S500], uTone[A1 + S400], 0.53)
+                  : mix(uTone[A1 + S300], uTone[A1 + S200], 0.85);
+}
+vec3 paleLit() { return mix(uTone[A1 + S200], uTone[A1 + S100], 0.99); }
+vec3 paleShaded() { return mix(uTone[A1 + S300], uTone[A1 + S200], 0.82); }

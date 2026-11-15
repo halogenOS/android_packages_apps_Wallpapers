@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: The halogenOS Project
 // SPDX-License-Identifier: Apache-2.0
 
-// The two rounded triangles of the boot logo as thick glass slabs over soft fields of light, in
-// fixed blues, and the glass they are made of. Shared by the wallpaper shaders that show the logo,
-// which follow this text in the same program.
+// The two rounded triangles of the boot logo as thick glass slabs over soft fields of light, and
+// the glass they are made of. Shared by the wallpaper shaders that show the logo, which follow this
+// text in the same program. The text in front of it defines the colors: logo_blues.agsl in fixed
+// blues, logo_tones.agsl in the tones of the system theme.
 
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -47,16 +48,16 @@ vec3 lightFields(vec2 p, float t, float frost, vec2 offset, vec2 centre) {
   float glow = exp(-length((p - centre) * vec2(1.0, 0.8)) / (0.55 + frost * 0.15));
   vec3 c;
   if (isDark()) {
-    c = mix(hex(3.0, 8.0, 20.0), hex(8.0, 26.0, 58.0), g);
-    c = mix(c, hex(0.0, 84.0, 150.0), w1 * 0.55);
-    c = mix(c, hex(20.0, 60.0, 130.0), w2 * 0.35);
-    c += hex(0.0, 150.0, 210.0) * glow * 0.30;
+    c = mix(fieldTop(), fieldBottom(), g);
+    c = mix(c, fieldWave(), w1 * 0.55);
+    c = mix(c, fieldFineWave(), w2 * 0.35);
+    c += fieldGlow() * glow * 0.30;
     c *= 1.0 - 0.18 * sq(p.x * 1.4);
   } else {
-    c = mix(hex(248.0, 250.0, 253.0), hex(220.0, 232.0, 246.0), g);
-    c = mix(c, hex(178.0, 214.0, 242.0), w1 * 0.55);
-    c = mix(c, hex(196.0, 214.0, 240.0), w2 * 0.30);
-    c = mix(c, vec3(1.0), glow * 0.25);
+    c = mix(fieldTop(), fieldBottom(), g);
+    c = mix(c, fieldWave(), w1 * 0.55);
+    c = mix(c, fieldFineWave(), w2 * 0.30);
+    c = mix(c, fieldGlow(), glow * 0.25);
   }
   return c;
 }
@@ -68,10 +69,10 @@ vec3 lightFields(vec2 p, float t, float frost, vec2 offset, vec2 centre) {
 vec3 glassSide(vec3 col, float dSide, float dShadow, float blur, float reach, vec3 sideCol,
                float glow, float amount) {
   if (isDark()) {
-    col += hex(0.0, 180.0, 255.0) * exp(-max(dSide, 0.0) / reach) * glow;
+    col += glassGlow() * exp(-max(dSide, 0.0) / reach) * glow;
   } else {
     float sh = 1.0 - smoothstep(-0.5 * reach, 1.2 * reach + blur, dShadow);
-    col = mix(col, col * vec3(0.72, 0.83, 0.95), sh * 0.40 * amount);
+    col = mix(col, col * glassShadow(), sh * 0.40 * amount);
   }
   float sideCov = 1.0 - smoothstep(-blur, blur, dSide);
   return mix(col, sideCol, sideCov * amount * 0.9);
@@ -82,7 +83,7 @@ vec3 glassSide(vec3 col, float dSide, float dShadow, float blur, float reach, ve
 vec3 frostedGlass(vec3 seen, vec3 tint, float op, float inside, float blur, float facing) {
   vec3 g = mix(seen, tint, op) + tint * 0.06 + 0.03;   // frosted glass scatters some light
   float rw = max(0.0022, blur * 0.8);
-  return g + vec3(0.85, 0.95, 1.0) * exp(-sq((inside - 0.0025) / rw))
+  return g + glassRim() * exp(-sq((inside - 0.0025) / rw))
        * (0.25 + 0.75 * max(facing, 0.0)) * 0.9;
 }
 
@@ -94,7 +95,6 @@ vec2 slabCentre(vec4 G, vec4 A, float t) { return G.xy + vec2(0.0, 0.012 * sin(t
 // offset and centre.
 vec3 slab(vec3 col, vec2 p, vec4 G, vec4 A, float t, vec2 offset, vec2 centre) {
   if (A.z <= 0.0) return col;
-  bool dark = isDark();
   vec2 Ld = normalize(vec2(-0.6, 0.8));
   vec2 c = slabCentre(G, A, t);
   float ang = G.w + 0.03 * sin(t * 0.17 + A.w * 1.7);
@@ -115,9 +115,7 @@ vec3 slab(vec3 col, vec2 p, vec4 G, vec4 A, float t, vec2 offset, vec2 centre) {
   }
   vec2 shadowAt = R * (p - c - off * 2.2) / G.z;
   shadowAt.x *= mirror;
-  vec3 sideCol = A.x < 0.5
-      ? (dark ? hex(0.0, 66.0, 124.0) : hex(0.0, 96.0, 160.0))
-      : (dark ? hex(96.0, 136.0, 175.0) : hex(168.0, 198.0, 224.0));
+  vec3 sideCol = A.x < 0.5 ? accentSide() : paleSide();
   col = glassSide(col, dSide, sdLogo(shadowAt) * G.z, blur, 0.10 * G.z, sideCol,
                   0.16 * A.z * (1.0 - A.x * 0.4), A.z);
   float cov = 1.0 - smoothstep(-blur, blur, d);
@@ -138,10 +136,10 @@ vec3 slab(vec3 col, vec2 p, vec4 G, vec4 A, float t, vec2 offset, vec2 centre) {
   float diag = clamp(((sx.x - xmin) / 1.5 + (0.8 - sx.y) / 1.6) * 0.5, 0.0, 1.0);
   vec3 tint; float op;
   if (A.x < 0.5) {
-    tint = mix(hex(0.0, 180.0, 231.0), hex(0.0, 120.0, 180.0), diag);
+    tint = mix(accentLit(), accentShaded(), diag);
     op = 0.80;
   } else {
-    tint = mix(hex(200.0, 230.0, 255.0), hex(150.0, 200.0, 230.0), diag);
+    tint = mix(paleLit(), paleShaded(), diag);
     op = 0.72;
   }
   float facing = dot(gp, Ld);

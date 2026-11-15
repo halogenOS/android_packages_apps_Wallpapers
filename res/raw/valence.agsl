@@ -5,8 +5,9 @@
 // logo floats beside them inside a tilted orbit that runs behind and in front of it, with seven
 // electrons and a glowing free place where the eighth would be. In the top left corner a soft,
 // tilted periodic table shows each element as a faint glowing point that twinkles slowly. It draws
-// in fixed blues. ShaderRenderer puts the text of logo.agsl in front of it, after the constants
-// and child shaders that Valence.kt declares: the layout, the cell kinds and the textures.
+// in the tones of the system theme, as theme.agsl describes them. ShaderRenderer puts the text of
+// logo_tones.agsl and logo.agsl in front of it, after the constants and child shaders that
+// Valence.kt declares: the layout, the cell kinds and the textures.
 
 // uP[0], uP[1]: G for the accent and the pale slab of the logo, uP[2], uP[3]: A for them, as
 //   slab() in logo.agsl reads them
@@ -56,7 +57,8 @@ vec3 starTable(vec3 col, vec2 p, float t) {
       float twinkle = 0.55 + 0.45 * sin(t * (0.35 + 0.4 * h) + h * 40.0 + uP[5].z);
       float d = length(g - c - 0.5);
       bool group17 = kind > 0.5 * (CELL_ELEMENT + CELL_GROUP_17);
-      vec3 tint = group17 ? hex(90.0, 200.0, 255.0) : hex(150.0, 190.0, 235.0);
+      vec3 tint = group17 ? mix(uTone[A1 + S300], uTone[A1 + S200], 0.65)
+                         : mix(uTone[A1 + S300], uTone[A1 + S200], 0.56);
       light += tint * (exp(-sq(d / 0.07)) * 0.9 + exp(-d / 0.32) * 0.10) * twinkle;
     }
   }
@@ -64,10 +66,12 @@ vec3 starTable(vec3 col, vec2 p, float t) {
   if (kindAt(cell) > 0.0) {
     float tile = exp(-sq(max(sdRoundBox(f - 0.5, vec2(0.44), 0.14), 0.0) / 0.10));
     float txt = uStarLabels.eval((cell + f) * STAR_CELL_PX).a;
-    soft = hex(70.0, 130.0, 210.0) * tile * 0.025 + hex(160.0, 200.0, 240.0) * txt * 0.10;
+    soft = mix(uTone[A1 + S500], uTone[A1 + S400], 0.39) * tile * 0.025
+         + mix(uTone[A1 + S300], uTone[A1 + S200], 0.91) * txt * 0.10;
   }
   vec3 add = (light * 0.36 + soft) * corner;
-  return isDark() ? col + add : mix(col, hex(40.0, 90.0, 160.0), clamp(length(add) * 0.7, 0.0, 0.25));
+  if (isDark()) return col + add;
+  return mix(col, mix(uTone[A1 + S700], uTone[A1 + S600], 0.84), clamp(length(add) * 0.7, 0.0, 0.25));
 }
 
 // ---- The column of group 17
@@ -87,7 +91,8 @@ vec3 tile(vec3 col, vec2 p, vec2 c, float ang, float depth, int i, float t) {
     dSide = min(dSide, sdRoundBox(R * (p - c - off * float(k) / 3.0), halfSize, TILE_CORNER));
   }
   float dShadow = sdRoundBox(R * (p - c - off * 2.2), halfSize, TILE_CORNER);
-  vec3 sideCol = isDark() ? hex(0.0, 52.0, 104.0) : hex(0.0, 96.0, 160.0);
+  vec3 sideCol = isDark() ? mix(uTone[A1 + S800], uTone[A1 + S700], 0.18)
+                         : mix(uTone[A1 + S700], uTone[A1 + S600], 0.94);
   col = glassSide(col, dSide, dShadow, blur, 0.05, sideCol, 0.10, 1.0);
   float cov = 1.0 - smoothstep(-blur, blur, d);
   if (cov <= 0.0) return col;
@@ -96,12 +101,13 @@ vec3 tile(vec3 col, vec2 p, vec2 c, float ang, float depth, int i, float t) {
   vec3 seen = fields(p + (c - p) * 0.2, t, 0.6);
   float diag = clamp((uv.x + (1.0 - uv.y)) * 0.5, 0.0, 1.0);
   float shade = float(i) / float(GROUP_17_COUNT - 1);
-  vec3 tint = mix(mix(hex(0.0, 180.0, 231.0), hex(0.0, 120.0, 180.0), diag),
-                  mix(hex(0.0, 110.0, 175.0), hex(0.0, 66.0, 124.0), diag), shade);
+  vec3 tint = mix(mix(accentLit(), accentShaded(), diag),
+                  mix(mix(uTone[A1 + S600], uTone[A1 + S500], 0.46),
+                      mix(uTone[A1 + S800], uTone[A1 + S700], 0.77), diag), shade);
   float facing = dot(normalize(lp + 1e-6), normalize(vec2(-0.6, 0.8)));
   vec3 g = frostedGlass(seen, tint, 0.78, inside, blur, facing) + vec3(0.06) * uv.y;
   vec2 labelAt = vec2(clamp(uv.x, 0.0, 1.0), float(i) + clamp(1.0 - uv.y, 0.0, 1.0)) * TILE_CELL_PX;
-  g = mix(g, hex(240.0, 248.0, 255.0), uTileLabels.eval(labelAt).a * (1.0 - depth * 0.6));
+  g = mix(g, mix(uTone[N1 + S50], uTone[N1 + S10], 0.54), uTileLabels.eval(labelAt).a * (1.0 - depth * 0.6));
   return mix(col, g, cov);
 }
 
@@ -146,16 +152,18 @@ float orbitDistance(vec2 p, vec2 c, out bool front) {
 }
 
 vec3 orbitLine(vec3 col, float d, float strength) {
-  col = shine(col, hex(80.0, 170.0, 240.0), exp(-sq(d / 0.0018)) * 0.35 * strength);
-  return shine(col, hex(0.0, 140.0, 220.0), exp(-abs(d) / 0.02) * 0.05 * strength);
+  col = shine(col, mix(uTone[A1 + S400], uTone[A1 + S300], 0.71), exp(-sq(d / 0.0018)) * 0.35 * strength);
+  return shine(col, mix(uTone[A1 + S500], uTone[A1 + S400], 0.60), exp(-abs(d) / 0.02) * 0.05 * strength);
 }
 
 vec3 electron(vec3 col, vec2 p, vec2 c, float r) {
   float d = length(p - c);
-  col = shine(col, hex(0.0, 180.0, 255.0), exp(-d / (r * 2.2)) * 0.30);
+  col = shine(col, glow(), exp(-d / (r * 2.2)) * 0.30);
   float cov = 1.0 - smoothstep(r - px(), r + px(), d);
   vec2 n = (p - c) / r;
-  vec3 g = mix(hex(200.0, 235.0, 255.0), hex(0.0, 150.0, 220.0), clamp(length(n + vec2(0.35, -0.35)), 0.0, 1.0));
+  vec3 g = mix(mix(uTone[A1 + S100], uTone[A1 + S50], 0.24),
+               mix(uTone[A1 + S500], uTone[A1 + S400], 0.90),
+               clamp(length(n + vec2(0.35, -0.35)), 0.0, 1.0));
   return mix(col, g, cov);
 }
 
@@ -163,8 +171,9 @@ vec3 electron(vec3 col, vec2 p, vec2 c, float r) {
 vec3 freePlace(vec3 col, vec2 p, vec2 c, float r, float t) {
   float pulse = 0.6 + 0.4 * sin(t * 0.6);
   float d = length(p - c);
-  col = shine(col, hex(120.0, 210.0, 255.0), exp(-sq((d - r * 1.3) / (r * 0.28))) * 1.6 * pulse);
-  return shine(col, hex(0.0, 170.0, 255.0), exp(-d / (r * 4.0)) * 0.18 * pulse);
+  col = shine(col, mix(uTone[A1 + S200], uTone[A1 + S100], 0.04),
+              exp(-sq((d - r * 1.3) / (r * 0.28))) * 1.6 * pulse);
+  return shine(col, mix(uTone[A1 + S400], uTone[A1 + S300], 0.65), exp(-d / (r * 4.0)) * 0.18 * pulse);
 }
 
 // The electrons on the side of the logo set by front. The eighth place is the free one.
