@@ -44,7 +44,13 @@ float turnAt(float y, float t) { return sin(HALF_PI * clamp(turnPhase(y, t), -1.
 
 // Centre line of the main band and its slope.
 float mainCentre(float y, float t, out float slope) { return centre(y, uP[0], uP[1], t, slope); }
-float turnWidth(float tw) { return mix(uP[7].y, 1.0, sqrt(tw * tw + 0.0004)); }
+// Width the band shows while it turns, as a share of its full width: the band is a flat glass rod
+// whose rounded cross-section is uP[7].y as thick as it is wide, seen turned by the angle whose
+// cosine is tw. The width changes without a kink where the band is edge-on, and changes at most
+// (1 - uP[7].y) per unit of tw, as turnHalf() assumes.
+float turnWidth(float tw) { return sqrt(mix(sq(uP[7].y), 1.0, tw * tw)); }
+// How far the band is turned edge-on: 0 at its full width, 1 at its narrowest.
+float edgeOn(float tw) { return (1.0 - turnWidth(tw)) / (1.0 - uP[7].y); }
 
 void across(vec2 p, float c, float dc, vec4 Wd, float narrow, float t, out float s, out float w,
             out vec2 perp) {
@@ -151,6 +157,20 @@ vec3 backdrop(vec2 p, float sM, float wM, float t) {
   return dust(p, hairline(p, c, t), t);
 }
 
+// The highlights, threads and lines inside the glass are sized as for a round rod up to ROUND wide.
+// Where a band is wider, they keep that size on screen, so the wide band near the viewer stays
+// clear glass with fine light in it instead of turning into broad soft shading.
+const float ROUND = 0.15;
+
+// How much an edge whose outward direction across the band is outward faces the light.
+float facesLight(vec2 outward) { return max(dot(outward, normalize(vec2(-0.55, 0.65))), 0.0); }
+
+// Light the rod focuses at distance edge from an edge whose outward direction is outward. The
+// edge facing the light focuses none.
+float focusedLine(float edge, vec2 outward, float blur) {
+  return exp(-sq((edge - 0.032) / (0.010 + blur))) * (1.0 - facesLight(outward));
+}
+
 vec3 glass(vec2 p, float s, float w, vec2 perp, float blur, float t, vec4 S, vec3 seen,
            float strength, float turn) {
   float sc = clamp(s, -0.999, 0.999);
@@ -178,13 +198,14 @@ vec3 glass(vec2 p, float s, float w, vec2 perp, float blur, float t, vec4 S, vec
   col = mix(col, seen, 0.40 * h * h);     // the middle is the clearest glass
   // Folds and threads inside the glass follow the flow. They sit at angles
   // around the band, so they crowd together towards the edges like in a rod.
+  float wide = max(1.0, w / ROUND);   // how many times wider than a round rod the band is
   float pxTh = (px() + blur) / (w * max(h, 0.04));
   for (int k = 0; k < 5; k++) {
     float fk = float(k);
     float r1 = hash12(vec2(fk, S.x)), r2 = hash12(vec2(fk + 31.0, S.y));
     float r3 = hash12(vec2(fk + 67.0, S.z)), r4 = hash12(vec2(fk + 97.0, S.w));
     float thk = (r1 * 2.0 - 1.0) * 1.2 + 0.18 * sin(p.y * (0.9 + 1.6 * r2) + r4 * TAU + t * (0.06 + 0.08 * r3));
-    float g = exp(-sq((th - thk) / max(0.10 + 0.16 * r2, pxTh)));
+    float g = exp(-sq((th - thk) / max((0.10 + 0.16 * r2) / wide, pxTh)));
     col = mix(col, r3 > 0.5 ? pale : deep, g * (0.12 + 0.22 * r4));
   }
   for (int k = 0; k < 10; k++) {
@@ -192,7 +213,7 @@ vec3 glass(vec2 p, float s, float w, vec2 perp, float blur, float t, vec4 S, vec
     float r1 = hash12(vec2(fk, S.x)), r2 = hash12(vec2(fk + 31.0, S.y));
     float r3 = hash12(vec2(fk + 67.0, S.z)), r4 = hash12(vec2(fk + 97.0, S.w));
     float thk = (r1 * 2.0 - 1.0) * 1.5 + 0.12 * sin(p.y * (1.2 + 2.5 * r2) + r4 * TAU + t * (0.08 + 0.12 * r3));
-    float wk = mix(0.004, 0.028, r2 * r2);
+    float wk = mix(0.004, 0.028, r2 * r2) / wide;
     float we = max(wk, pxTh);
     float g = exp(-sq((th - thk) / we)) * (wk / we);
     if (r3 > 0.4) {
@@ -205,26 +226,29 @@ vec3 glass(vec2 p, float s, float w, vec2 perp, float blur, float t, vec4 S, vec
   // Three fine lines run along the band, brighter in stretches, as in the boot ribbon.
   for (int k = 0; k < 3; k++) {
     float fk = float(k);
-    float ws = max(0.05, (px() + blur) / w);
-    float g = exp(-sq((s + 0.5 - 0.5 * fk) / ws)) * 0.05 / ws;
+    float ws = max(0.05 / wide, (px() + blur) / w);
+    float g = exp(-sq((s + 0.5 - 0.5 * fk) / ws)) * 0.05 / (wide * ws);
     float flow = pow(0.5 + 0.5 * sin(p.y * 4.5 - t * 0.25 + fk * 2.1 + S.x), 8.0);
     if (dark) col += mix(accent(), accentPale(), 0.6) * g * (0.08 + flow) * 0.35 * strength;
     else col = mix(col, vec3(1.0), g * (0.10 + flow) * 0.45 * strength);
   }
   float edge = (1.0 - abs(s)) * w;
   float rw = max(0.0022, px() * 0.9 + blur);
-  float lit = max(dot(perp * sign(s), normalize(vec2(-0.55, 0.65))), 0.0);
+  float lit = facesLight(perp * sign(s));
   float bright = strength * (1.0 + 0.6 * turn);     // the edges gather light where the band turns
   col = mix(col, deep * 0.5, exp(-sq((edge - 0.014) / (rw * 2.5 + 0.003))) * 0.6);
-  // Light focused by the rod: a bright line near the edge facing away from the light.
-  col += pale * exp(-sq((edge - 0.032) / (0.010 + blur))) * (1.0 - lit) * 0.45 * strength;
+  // Light focused by the rod: a bright line near the edge facing away from the light. Each edge
+  // casts its own, so where the band is narrow the lines of both edges meet in the middle without
+  // a step.
+  float focused = focusedLine((1.0 - s) * w, perp, blur) + focusedLine((1.0 + s) * w, -perp, blur);
+  col += pale * focused * 0.45 * strength;
   // As in the boot ribbon, the lit edge is nearly white and the other edge shows the accent.
   vec3 rimCol = mix(dark ? mix(accent(), highlight(), 0.35) : mix(uTone[A1 + S400], uTone[A1 + S300], 0.61),
                     mix(uTone[N1 + S50], uTone[N1 + S10], 0.69), lit);
   col = mix(col, rimCol, min(exp(-sq((edge - 0.0035) / rw)) * (0.55 + 0.45 * lit) * bright, 1.0));
   col += glow() * exp(-sq((edge - 0.008) / (rw * 1.2))) * 0.22 * bright;
-  col += vec3(1.0) * pow(nh, 150.0) * 0.9 * strength;
-  col += pale * (pow(nh, 12.0) * 0.12 + pow(nhb, 60.0) * 0.30 * strength + fres * 0.15);
+  col += vec3(1.0) * pow(nh, 150.0 * sq(wide)) * 0.9 * strength;
+  col += pale * (pow(nh, 12.0 * sq(wide)) * 0.12 + pow(nhb, 60.0 * sq(wide)) * 0.30 * strength + fres * 0.15);
   if (dark) col *= 1.0 + 0.35 * turn;
   return col;
 }
@@ -272,9 +296,14 @@ half4 main(vec2 xy) {
     curve(pr, uP[4], uP[5], uP[6], 1.0, t * 0.8, sb2, wb2, nb2);
     float c2 = cover(sb2, wb2, bBlur);
     if (c2 > 0.0) seen = mix(seen, mix(glass(pr, sb2, wb2, nb2, bBlur, t, bSeed, seen, 0.55, 0.0), seen, 0.4), c2 * 0.85);
-    // The other face of the band shows past the turn, so its light moves to the other edge.
-    float face = twM * inversesqrt(twM * twM + 0.03);
-    vec3 g = glass(p, sM, wM, nM * face, focus, t, uP[3], seen, 1.0, 1.0 - abs(twM));
+    // The other face of the band shows past the turn, so its light moves to the other edge. While
+    // the band is edge-on, the light of one face fades into that of the other, and the rounded
+    // edge the viewer then sees keeps the normals of a rod.
+    float front = smoothstep(-0.3, 0.3, twM);
+    float turn = edgeOn(twM);
+    vec3 gFront = front > 0.0 ? glass(p, sM, wM, nM, focus, t, uP[3], seen, 1.0, turn) : vec3(0.0);
+    vec3 gBack = front < 1.0 ? glass(p, sM, wM, -nM, focus, t, uP[3], seen, 1.0, turn) : vec3(0.0);
+    vec3 g = mix(gBack, gFront, front);
     g = mix(g, col, 0.40 * smoothstep(0.5, 1.0, z));     // haze over the far end
     col = mix(col, g, mCov);
   }
